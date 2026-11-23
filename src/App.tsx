@@ -4,7 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { HelmetProvider } from "react-helmet-async";
+import { Helmet, HelmetProvider } from "react-helmet-async";
 import Index from "./pages/Index";
 import MarketReport from "./pages/MarketReport";
 import Comprar from "./pages/Comprar";
@@ -36,6 +36,24 @@ const queryClient = new QueryClient();
 
 const App = () => (
   <HelmetProvider>
+    <Helmet>
+      <meta property="og:title" content="Propaxar" />
+      <meta property="og:description" content="Deja de buscar. Empieza a encontrar." />
+      <meta property="og:type" content="website" />
+      <meta property="og:url" content="https://propaxar.es/" />
+      <meta property="og:site_name" content="Propaxar" />
+      <meta property="og:image" content="https://propaxar.es/__l5e/assets-v1/29e60a0f-1cb2-487f-9948-899cc32e8ea7/propaxar-social.jpg" />
+      <meta property="og:image:type" content="image/jpeg" />
+      <meta property="og:image:width" content="1200" />
+      <meta property="og:image:height" content="630" />
+      <meta property="og:image:alt" content="Logo de Propaxar" />
+      <meta name="twitter:card" content="summary_large_image" />
+      <meta name="twitter:site" content="@Propaxar" />
+      <meta name="twitter:title" content="Propaxar" />
+      <meta name="twitter:description" content="Encuentra tu casa en Frigiliana y La Axarquía, Málaga. Propaxar busca, visita y analiza propiedades de alquiler y venta para recomendarte la opción adecuada." />
+      <meta name="twitter:image" content="https://propaxar.es/__l5e/assets-v1/29e60a0f-1cb2-487f-9948-899cc32e8ea7/propaxar-social.jpg" />
+      <meta name="twitter:image:alt" content="Logo de Propaxar" />
+    </Helmet>
     <LanguageProvider>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>

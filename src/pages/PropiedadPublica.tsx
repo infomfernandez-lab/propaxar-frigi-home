@@ -94,10 +94,45 @@ function PropiedadInner() {
     return () => { cancel = true; };
   }, [ref]);
 
+  // Spanish sharing metadata is stable regardless of the visitor's language.
+  // Lovable's verified social crawlers receive this head through prerendering.
+  const shareUrl = `https://propaxar.es/${encodeURIComponent((ref ?? "").trim().toLowerCase())}`;
+  const sharePrice = pick(prop?.precioFormateado, "es").replace(/€/g, "").trim();
+  const shareTitle = prop ? [
+    pick(prop.tipoLabel, "es"),
+    pick(prop.ubicacion, "es"),
+    sharePrice ? `${sharePrice} €` : "Consultar precio",
+  ].filter(Boolean).join(" · ") : "Propaxar";
+  const bedrooms = pick(prop?.habitacionesLabel, "es").match(/\d+/)?.[0];
+  const shareDescription = prop ? [
+    bedrooms ? `${bedrooms} dorm.` : "",
+    prop.m2Construidos != null ? `${prop.m2Construidos} m²` : "",
+    prop.m2Parcela != null ? `parcela ${prop.m2Parcela} m²` : "",
+    `Ref. ${(ref ?? "").trim().toLowerCase()}`,
+  ].filter(Boolean).join(" · ") : "";
+  const cover = prop?.imagenPortada ?? "";
+  const shareImage = /^https:\/\//i.test(cover) ? cover : "";
+
   const meta = (
     <Helmet>
       <title>{prop ? `${pick(prop.titulo, lang)} | Propaxar` : "Propaxar"}</title>
       <meta name="robots" content="noindex, nofollow" />
+      <link rel="canonical" href={shareUrl} />
+      <meta property="og:url" content={shareUrl} />
+      <meta property="og:type" content="website" />
+      <meta property="og:title" content={shareTitle} />
+      <meta property="og:description" content={shareDescription} />
+      <meta property="og:image" content={shareImage} />
+      <meta property="og:image:alt" content={prop ? pick(prop.titulo, "es") : ""} />
+      {/* Do not inherit dimensions or MIME type from the sitewide logo. */}
+      <meta property="og:image:width" content="" />
+      <meta property="og:image:height" content="" />
+      <meta property="og:image:type" content="" />
+      <meta name="twitter:card" content="summary_large_image" />
+      <meta name="twitter:title" content={shareTitle} />
+      <meta name="twitter:description" content={shareDescription} />
+      <meta name="twitter:image" content={shareImage} />
+      <meta name="twitter:image:alt" content={prop ? pick(prop.titulo, "es") : ""} />
     </Helmet>
   );
 
