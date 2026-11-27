@@ -1,7 +1,8 @@
 // src/pages/PropiedadPublica.tsx
 // Ficha pública de propiedad — datos ya preparados por la función web-propiedad.
 import React, { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
+import { buildShareMeta } from "@/lib/propertyShare";
 import { Helmet } from "react-helmet-async";
 import { Bed, Bath, Home, MapPin, ChevronLeft, ChevronRight, Ruler, Trees } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -14,7 +15,10 @@ type Bi = { es: string | null; en: string | null };
 type Txt = string | Bi | null | undefined;
 interface Propiedad {
   encontrada: true;
+  ref?: string | null;
   titulo: string;
+  precio?: number | null;
+  habitaciones?: number | null;
   modalidadLabel?: Txt;
   precioFormateado?: Txt;
   precioPeriodo?: Txt;
@@ -94,45 +98,40 @@ function PropiedadInner() {
     return () => { cancel = true; };
   }, [ref]);
 
-  // Spanish sharing metadata is stable regardless of the visitor's language.
-  // Lovable's verified social crawlers receive this head through prerendering.
-  const shareUrl = `https://propaxar.es/${encodeURIComponent((ref ?? "").trim().toLowerCase())}`;
-  const sharePrice = pick(prop?.precioFormateado, "es").replace(/€/g, "").trim();
-  const shareTitle = prop ? [
-    pick(prop.tipoLabel, "es"),
-    pick(prop.ubicacion, "es"),
-    sharePrice ? `${sharePrice} €` : "Consultar precio",
-  ].filter(Boolean).join(" · ") : "Propaxar";
-  const bedrooms = pick(prop?.habitacionesLabel, "es").match(/\d+/)?.[0];
-  const shareDescription = prop ? [
-    bedrooms ? `${bedrooms} dorm.` : "",
-    prop.m2Construidos != null ? `${prop.m2Construidos} m²` : "",
-    prop.m2Parcela != null ? `parcela ${prop.m2Parcela} m²` : "",
-    `Ref. ${(ref ?? "").trim().toLowerCase()}`,
-  ].filter(Boolean).join(" · ") : "";
-  const cover = prop?.imagenPortada ?? "";
-  const shareImage = /^https:\/\//i.test(cover) ? cover : "";
+  // Share tags: Spanish by default, English only with ?lang=en (crawlers have no stored language).
+  const [params] = useSearchParams();
+  const shareLang: "es" | "en" = params.get("lang") === "en" ? "en" : "es";
+  useEffect(() => { if (params.get("lang") === "en") setLanguage("en"); else if (params.get("lang") === "es") setLanguage("es"); }, [params, setLanguage]);
+  const urlRef = (ref ?? "").trim().toLowerCase();
+  const share = prop ? buildShareMeta(prop, urlRef, shareLang) : null;
+  const shareUrl = share?.url ?? `https://propaxar.es/${encodeURIComponent(urlRef)}`;
+
+  // Tell social prerendering to wait until the property data has loaded.
+  useEffect(() => {
+    const w = window as unknown as { prerenderReady?: boolean };
+    w.prerenderReady = state !== "loading";
+  }, [state]);
 
   const meta = (
     <Helmet>
       <title>{prop ? `${pick(prop.titulo, lang)} | Propaxar` : "Propaxar"}</title>
       <meta name="robots" content="noindex, nofollow" />
       <link rel="canonical" href={shareUrl} />
-      <meta property="og:url" content={shareUrl} />
-      <meta property="og:type" content="website" />
-      <meta property="og:title" content={shareTitle} />
-      <meta property="og:description" content={shareDescription} />
-      <meta property="og:image" content={shareImage} />
-      <meta property="og:image:alt" content={prop ? pick(prop.titulo, "es") : ""} />
-      {/* Do not inherit dimensions or MIME type from the sitewide logo. */}
-      <meta property="og:image:width" content="" />
-      <meta property="og:image:height" content="" />
-      <meta property="og:image:type" content="" />
-      <meta name="twitter:card" content="summary_large_image" />
-      <meta name="twitter:title" content={shareTitle} />
-      <meta name="twitter:description" content={shareDescription} />
-      <meta name="twitter:image" content={shareImage} />
-      <meta name="twitter:image:alt" content={prop ? pick(prop.titulo, "es") : ""} />
+      {share && <meta property="og:url" content={share.url} />}
+      {share && <meta property="og:type" content="website" />}
+      {share && <meta property="og:title" content={share.title} />}
+      {share && <meta property="og:description" content={share.description} />}
+      {share?.image && <meta property="og:image" content={share.image} />}
+      {share?.image && <meta property="og:image:secure_url" content={share.image} />}
+      {share?.image && <meta property="og:image:type" content="image/jpeg" />}
+      {share?.image && <meta property="og:image:width" content="1200" />}
+      {share?.image && <meta property="og:image:height" content="630" />}
+      {share?.image && <meta property="og:image:alt" content={share.title} />}
+      {share && <meta name="twitter:card" content="summary_large_image" />}
+      {share && <meta name="twitter:title" content={share.title} />}
+      {share && <meta name="twitter:description" content={share.description} />}
+      {share?.image && <meta name="twitter:image" content={share.image} />}
+      {share?.image && <meta name="twitter:image:alt" content={share.title} />}
     </Helmet>
   );
 
