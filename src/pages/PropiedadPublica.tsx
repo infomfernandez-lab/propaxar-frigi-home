@@ -4,8 +4,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { buildShareMeta } from "@/lib/propertyShare";
 import { Helmet } from "react-helmet-async";
-import { Bed, Bath, Home, MapPin, ChevronLeft, ChevronRight, Ruler, Trees } from "lucide-react";
+import { Bed, Bath, Home, MapPin, ChevronLeft, ChevronRight, Ruler, Trees, Play } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { normalizeVideos, videoItem, type VideoItem } from "@/lib/propertyVideos";
 
 const API = "https://jkirjhpnddkrkpghpxdz.supabase.co/functions/v1/web-propiedad";
 const ANON =
@@ -31,6 +32,7 @@ interface Propiedad {
   m2Parcela?: number | null;
   imagenPortada?: string | null;
   galeria?: string[] | null;
+  videos?: unknown;
   descripcion?: Txt;
   caracteristicas?: Txt[] | null;
   analisis?: { clave?: string; es?: Txt; en?: Txt; texto?: Txt }[] | null;
@@ -39,8 +41,8 @@ interface Propiedad {
 }
 
 const L = {
-  es: { notFound: "Propiedad no encontrada", notFoundSub: "Puede que ya no esté disponible.", loading: "Cargando…", desc: "Descripción", feat: "Características", analysis: "Análisis", strong: "Puntos fuertes", consider: "Aspectos a considerar", built: "construidos", plot: "parcela" },
-  en: { notFound: "Property not found", notFoundSub: "It may no longer be available.", loading: "Loading…", desc: "Description", feat: "Features", analysis: "Analysis", strong: "Strengths", consider: "Things to consider", built: "built", plot: "plot" },
+  es: { notFound: "Propiedad no encontrada", notFoundSub: "Puede que ya no esté disponible.", loading: "Cargando…", desc: "Descripción", feat: "Características", analysis: "Análisis", strong: "Puntos fuertes", consider: "Aspectos a considerar", built: "construidos", plot: "parcela", video: "Vídeo", playVideo: "Reproducir vídeo" },
+  en: { notFound: "Property not found", notFoundSub: "It may no longer be available.", loading: "Loading…", desc: "Description", feat: "Features", analysis: "Analysis", strong: "Strengths", consider: "Things to consider", built: "built", plot: "plot", video: "Video", playVideo: "Play video" },
 };
 
 const pick = (b: unknown, lang: "es" | "en"): string => {
@@ -156,6 +158,7 @@ function PropiedadInner() {
   const analisis = (Array.isArray(prop.analisis) ? prop.analisis : []).map((a) => ({ clave: pick(a?.clave, lang), texto: pick(a?.[lang] ?? a?.es ?? a?.texto, lang) })).filter((a) => a.texto);
   const fuertes = lines(prop.puntosFuertes);
   const considerar = lines(prop.aspectosAConsiderar);
+  const videos = normalizeVideos(prop.videos).map(videoItem);
 
   const stats = [
     pick(prop.habitacionesLabel, lang) && { icon: Bed, text: pick(prop.habitacionesLabel, lang) },
@@ -180,6 +183,8 @@ function PropiedadInner() {
       </header>
 
       {imgs.length > 0 && <Gallery imgs={imgs} alt={pick(prop.titulo, lang)} />}
+
+      {videos.length > 0 && <VideoSection items={videos} poster={prop.imagenPortada ?? imgs[0] ?? null} label={t.video} playLabel={t.playVideo} />}
 
       <main className="max-w-5xl mx-auto px-4 py-6 md:py-10">
         <div className="space-y-8 min-w-0">
@@ -264,5 +269,90 @@ function Gallery({ imgs, alt }: { imgs: string[]; alt: string }) {
         </>
       )}
     </div>
+  );
+}
+
+function VideoSection({ items, poster, label, playLabel }: { items: VideoItem[]; poster: string | null; label: string; playLabel: string }) {
+  const [active, setActive] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const vidRef = useRef<HTMLVideoElement>(null);
+  const item = items[Math.min(active, items.length - 1)];
+
+  const start = () => {
+    setPlaying(true);
+    if (item.kind === "file") {
+      requestAnimationFrame(() => { vidRef.current?.play().catch(() => {}); });
+    }
+  };
+  const choose = (i: number) => { setActive(i); setPlaying(false); };
+
+  return (
+    <section aria-label={label} className="w-full border-t border-border">
+      <div className="max-w-5xl mx-auto px-4 pt-6 md:pt-8">
+        <h2 className="text-lg font-semibold">{label}</h2>
+      </div>
+      <div className="relative w-full aspect-video bg-black mt-3">
+        {item.kind === "file" ? (
+          <video
+            key={item.url}
+            ref={vidRef}
+            src={item.url}
+            poster={poster ?? undefined}
+            playsInline
+            controls={playing}
+            preload="none"
+            className="absolute inset-0 w-full h-full object-contain"
+            onPlay={() => setPlaying(true)}
+          />
+        ) : playing ? (
+          <iframe
+            key={item.embed}
+            src={item.embed}
+            title={label}
+            className="absolute inset-0 w-full h-full"
+            allow="autoplay; fullscreen; picture-in-picture"
+            allowFullScreen
+          />
+        ) : (
+          <div
+            className="absolute inset-0 bg-cover bg-center"
+            style={poster ? { backgroundImage: `url(${poster})` } : undefined}
+            aria-hidden="true"
+          />
+        )}
+        {!playing && (
+          <button
+            type="button"
+            onClick={start}
+            aria-label={playLabel}
+            className="absolute inset-0 flex items-center justify-center bg-black/30 transition-colors hover:bg-black/40"
+          >
+            <span className="w-16 h-16 md:w-20 md:h-20 rounded-full bg-background/90 flex items-center justify-center shadow-lg">
+              <Play className="w-7 h-7 md:w-8 md:h-8 translate-x-0.5" fill="currentColor" />
+            </span>
+          </button>
+        )}
+      </div>
+      {items.length > 1 && (
+        <div className="max-w-5xl mx-auto px-4 py-3 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {items.map((it, i) => (
+            <button
+              key={it.url + i}
+              type="button"
+              onClick={() => choose(i)}
+              aria-label={`${label} ${i + 1}`}
+              aria-pressed={i === active}
+              className={`relative shrink-0 w-28 md:w-36 aspect-video overflow-hidden rounded-md border-2 ${i === active ? "border-foreground" : "border-transparent opacity-70 hover:opacity-100"}`}
+            >
+              {it.kind === "file" ? (
+                <video src={`${it.url}${it.url.includes("#") ? "" : "#t=0.1"}`} preload="metadata" muted playsInline className="w-full h-full object-cover" />
+              ) : (
+                <span className="w-full h-full bg-muted flex items-center justify-center"><Play className="w-5 h-5" /></span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
