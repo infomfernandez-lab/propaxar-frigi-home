@@ -8,7 +8,7 @@ import { buildShareMeta } from "@/lib/propertyShare";
 import { Helmet } from "react-helmet-async";
 import {
   Bed, Bath, Home, MapPin, ChevronLeft, ChevronRight, Ruler, Trees, Play,
-  Check, MessageCircle, Phone, Mail, Plus, Minus,
+  Check, MessageCircle, Phone, Mail, Plus, Minus, X,
 } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { normalizeVideos, videoItem, type VideoItem } from "@/lib/propertyVideos";
@@ -53,6 +53,7 @@ interface Propiedad {
   videos?: unknown;
   mapa?: { latitud: number; longitud: number } | null;
   descripcion?: Txt;
+  descripcionEn?: string | null;
   caracteristicas?: Txt[] | null;
   analisis?: { clave?: string; es?: Txt; en?: Txt; texto?: Txt }[] | null;
   puntosFuertes?: string | null;
@@ -72,6 +73,7 @@ const L = {
     waText: (ref: string) => `Hola, me interesa la propiedad ${ref} de Propaxar. ¿Podéis darme más información?`,
     mailSubject: (ref: string) => `Información sobre la propiedad ${ref}`,
     ref: "Ref.", prev: "Foto anterior", next: "Foto siguiente", photo: "Foto",
+    openPhoto: "Ampliar foto", close: "Cerrar",
     backHome: "Ver más casas en Propaxar",
   },
   en: {
@@ -85,6 +87,7 @@ const L = {
     waText: (ref: string) => `Hello, I'm interested in Propaxar property ${ref}. Could you send me more information?`,
     mailSubject: (ref: string) => `Information about property ${ref}`,
     ref: "Ref.", prev: "Previous photo", next: "Next photo", photo: "Photo",
+    openPhoto: "Enlarge photo", close: "Close",
     backHome: "See more homes at Propaxar",
   },
 };
@@ -223,7 +226,9 @@ function PropiedadInner() {
   const imgs = gal.length ? gal : prop.imagenPortada ? [prop.imagenPortada] : [];
   const precio = pick(prop.precioFormateado, lang) || (lang === "es" ? "Consultar precio" : "Price on request");
   const periodo = pick(prop.precioPeriodo, lang);
-  const descripcion = pick(prop.descripcion, lang);
+  // EN: usa descripcionEn (campo plano) o descripcion.en; si la casa no
+  // tiene texto en inglés en el CRM, se muestra el español (respaldo).
+  const descripcion = lang === "en" && prop.descripcionEn ? prop.descripcionEn : pick(prop.descripcion, lang);
   const feats = (Array.isArray(prop.caracteristicas) ? prop.caracteristicas : []).map((f) => pick(f, lang)).filter(Boolean);
   const analisis = (Array.isArray(prop.analisis) ? prop.analisis : []).map((a) => ({ clave: pick(a?.clave, lang), texto: pick(a?.[lang] ?? a?.es ?? a?.texto, lang) })).filter((a) => a.texto);
   const fuertes = lines(prop.puntosFuertes);
@@ -280,7 +285,7 @@ function PropiedadInner() {
       {cabecera}
 
       {imgs.length > 0 && (
-        <Gallery imgs={imgs} alt={titulo} estado={pick(prop.estadoLabel, lang)} prevLabel={t.prev} nextLabel={t.next} photoLabel={t.photo} />
+        <Gallery imgs={imgs} alt={titulo} estado={pick(prop.estadoLabel, lang)} prevLabel={t.prev} nextLabel={t.next} photoLabel={t.photo} openLabel={t.openPhoto} closeLabel={t.close} />
       )}
 
       <main className="px-cuerpo">
@@ -386,41 +391,138 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function Gallery({ imgs, alt, estado, prevLabel, nextLabel, photoLabel }: {
+function Gallery({ imgs, alt, estado, prevLabel, nextLabel, photoLabel, openLabel, closeLabel }: {
   imgs: string[]; alt: string; estado: string; prevLabel: string; nextLabel: string; photoLabel: string;
+  openLabel: string; closeLabel: string;
 }) {
   const [idx, setIdx] = useState(0);
+  const [visor, setVisor] = useState(false);
   const track = useRef<HTMLDivElement>(null);
+  const visorTrack = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
+  const idxRef = useRef(0);
+  idxRef.current = idx;
+
   const go = (i: number) => {
     const n = (i + imgs.length) % imgs.length;
+    setIdx(n);
     track.current?.scrollTo({ left: n * track.current.clientWidth, behavior: "smooth" });
   };
   const onScroll = () => {
     const el = track.current;
-    if (el) setIdx(Math.round(el.scrollLeft / el.clientWidth));
+    if (el && el.clientWidth) setIdx(Math.round(el.scrollLeft / el.clientWidth));
   };
+  // Arrastre con ratón (en táctil manda el scroll nativo con snap).
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse") return;
+    const el = track.current;
+    if (!el) return;
+    drag.current = { x: e.clientX, left: el.scrollLeft, moved: false };
+    el.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = track.current;
+    if (!el || !drag.current) return;
+    const dx = e.clientX - drag.current.x;
+    if (Math.abs(dx) > 4) drag.current.moved = true;
+    el.scrollLeft = drag.current.left - dx;
+  };
+  const onPointerUp = () => {
+    const el = track.current;
+    if (el && drag.current?.moved) go(Math.round(el.scrollLeft / el.clientWidth));
+    drag.current = null;
+  };
+  const abrirVisor = (i: number) => {
+    if (drag.current?.moved) return;
+    setIdx(i);
+    setVisor(true);
+  };
+
+  useEffect(() => {
+    if (!visor) return;
+    const el = visorTrack.current;
+    if (el) el.scrollLeft = idx * el.clientWidth;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setVisor(false);
+      if (e.key === "ArrowRight") go(idxRef.current + 1);
+      if (e.key === "ArrowLeft") go(idxRef.current - 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = prevOverflow; window.removeEventListener("keydown", onKey); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visor]);
+
+  useEffect(() => {
+    const el = visorTrack.current;
+    if (visor && el) el.scrollTo({ left: idx * el.clientWidth, behavior: "smooth" });
+  }, [idx, visor]);
+
+  // Al cerrar el visor, la galería principal queda en la misma foto.
+  useEffect(() => {
+    if (!visor) {
+      const el = track.current;
+      if (el) el.scrollLeft = idxRef.current * el.clientWidth;
+    }
+  }, [visor]);
+
+  const flechas = (claseExtra = "") => imgs.length > 1 && (
+    <>
+      <button type="button" aria-label={prevLabel} onClick={() => go(idx - 1)} className={`px-galeria-nav px-galeria-prev ${claseExtra}`}><ChevronLeft size={22} aria-hidden="true" /></button>
+      <button type="button" aria-label={nextLabel} onClick={() => go(idx + 1)} className={`px-galeria-nav px-galeria-next ${claseExtra}`}><ChevronRight size={22} aria-hidden="true" /></button>
+    </>
+  );
+
   return (
     <div className="px-galeria">
-      <div ref={track} onScroll={onScroll} className="px-galeria-pista">
-        {imgs.map((src, i) => (
-          <img key={src + i} src={src} alt={`${alt} — ${photoLabel} ${i + 1}`} loading={i === 0 ? "eager" : "lazy"} decoding="async" />
-        ))}
+      <div className="px-galeria-marco">
+        <div
+          ref={track}
+          onScroll={onScroll}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          className="px-galeria-pista"
+        >
+          {imgs.map((src, i) => (
+            <button key={src + i} type="button" className="px-galeria-foto" onClick={() => abrirVisor(i)} aria-label={`${openLabel} — ${photoLabel} ${i + 1}`}>
+              <img src={src} alt={`${alt} — ${photoLabel} ${i + 1}`} loading={i === 0 ? "eager" : "lazy"} decoding="async" draggable={false} />
+            </button>
+          ))}
+        </div>
+        {estado && <span className="px-galeria-estado">{estado}</span>}
+        {flechas()}
+        {imgs.length > 1 && <span className="px-galeria-contador" aria-live="polite">{idx + 1} / {imgs.length}</span>}
       </div>
-      {estado && <span className="px-galeria-estado">{estado}</span>}
-      {imgs.length > 1 && (
-        <>
-          <button type="button" aria-label={prevLabel} onClick={() => go(idx - 1)} className="px-galeria-nav px-galeria-prev"><ChevronLeft size={20} aria-hidden="true" /></button>
-          <button type="button" aria-label={nextLabel} onClick={() => go(idx + 1)} className="px-galeria-nav px-galeria-next"><ChevronRight size={20} aria-hidden="true" /></button>
-          <span className="px-galeria-contador">{idx + 1} / {imgs.length}</span>
-        </>
-      )}
       {imgs.length > 1 && (
         <div className="px-miniaturas">
           {imgs.map((src, i) => (
             <button key={src + i} type="button" aria-label={`${photoLabel} ${i + 1}`} aria-pressed={i === idx} onClick={() => go(i)}>
-              <img src={src} alt="" loading="lazy" decoding="async" />
+              <img src={src} alt="" loading="lazy" decoding="async" draggable={false} />
             </button>
           ))}
+        </div>
+      )}
+
+      {visor && (
+        <div className="px-visor" role="dialog" aria-modal="true" aria-label={`${photoLabel} ${idx + 1} / ${imgs.length}`}>
+          <button type="button" className="px-visor-cerrar" aria-label={closeLabel} onClick={() => setVisor(false)}><X size={24} aria-hidden="true" /></button>
+          <div
+            ref={visorTrack}
+            className="px-visor-pista"
+            onScroll={() => {
+              const el = visorTrack.current;
+              if (el && el.clientWidth) setIdx(Math.round(el.scrollLeft / el.clientWidth));
+            }}
+          >
+            {imgs.map((src, i) => (
+              <img key={src + i} src={src} alt={`${alt} — ${photoLabel} ${i + 1}`} loading={Math.abs(i - idx) <= 1 ? "eager" : "lazy"} decoding="async" draggable={false} />
+            ))}
+          </div>
+          {flechas("px-galeria-nav-visor")}
+          <span className="px-visor-contador">{idx + 1} / {imgs.length}</span>
         </div>
       )}
     </div>
