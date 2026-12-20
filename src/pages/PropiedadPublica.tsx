@@ -402,18 +402,53 @@ function Gallery({ imgs, alt, estado, prevLabel, nextLabel, photoLabel, openLabe
   const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
   const idxRef = useRef(0);
   idxRef.current = idx;
+  // Desplazamiento programado en curso (flechas, teclado, miniaturas).
+  // Mientras dura, el onScroll NO debe derivar el índice de la posición
+  // intermedia: si lo hace, el índice «rebota» a la foto anterior a mitad
+  // de la animación y cualquier efecto que reaccione a idx deshace el
+  // desplazamiento (ese era el fallo del visor: la foto nunca cambiaba).
+  const programatico = useRef<{ el: HTMLDivElement; destino: number; hasta: number } | null>(null);
 
+  const desplazar = (el: HTMLDivElement | null, n: number) => {
+    if (!el || !el.clientWidth) return;
+    const distancia = Math.abs(n - idxRef.current);
+    programatico.current = { el, destino: n, hasta: Date.now() + Math.min(400 + distancia * 200, 1600) };
+    el.scrollTo({ left: n * el.clientWidth, behavior: "smooth" });
+  };
   const go = (i: number) => {
     const n = (i + imgs.length) % imgs.length;
     setIdx(n);
-    track.current?.scrollTo({ left: n * track.current.clientWidth, behavior: "smooth" });
+    // Se desplaza la pista visible: la del visor si está abierto; si no,
+    // la principal. (Antes go() solo movía la principal y un efecto
+    // movía la del visor al cambiar idx: ese efecto era el que revertía
+    // la animación cuando el onScroll rebotaba el índice.)
+    desplazar(visor ? visorTrack.current : track.current, n);
   };
-  const onScroll = () => {
-    const el = track.current;
-    if (el && el.clientWidth) setIdx(Math.round(el.scrollLeft / el.clientWidth));
+  // Sincroniza el contador con la posición real de una pista. Durante un
+  // desplazamiento programado se ignora hasta llegar al destino (o hasta
+  // que caduca el plazo de seguridad); en deslizamiento del usuario
+  // (táctil o arrastre) actualiza idx y el snap deja el valor final al
+  // soltar.
+  const alDesplazar = (el: HTMLDivElement | null) => {
+    if (!el || !el.clientWidth) return;
+    const p = programatico.current;
+    if (p && p.el === el) {
+      const destinoPx = p.destino * el.clientWidth;
+      if (Math.abs(el.scrollLeft - destinoPx) <= 2 || Date.now() > p.hasta) {
+        programatico.current = null;
+      } else {
+        return;
+      }
+    }
+    const n = Math.min(Math.max(Math.round(el.scrollLeft / el.clientWidth), 0), imgs.length - 1);
+    if (n !== idxRef.current) setIdx(n);
   };
+  const onScroll = () => alDesplazar(track.current);
   // Arrastre con ratón (en táctil manda el scroll nativo con snap).
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // El usuario toma el control: cancela cualquier desplazamiento
+    // programado en curso para que el contador siga su gesto.
+    programatico.current = null;
     if (e.pointerType !== "mouse") return;
     const el = track.current;
     if (!el) return;
@@ -441,7 +476,7 @@ function Gallery({ imgs, alt, estado, prevLabel, nextLabel, photoLabel, openLabe
   useEffect(() => {
     if (!visor) return;
     const el = visorTrack.current;
-    if (el) el.scrollLeft = idx * el.clientWidth;
+    if (el) el.scrollLeft = idxRef.current * el.clientWidth;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
@@ -454,10 +489,9 @@ function Gallery({ imgs, alt, estado, prevLabel, nextLabel, photoLabel, openLabe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visor]);
 
-  useEffect(() => {
-    const el = visorTrack.current;
-    if (visor && el) el.scrollTo({ left: idx * el.clientWidth, behavior: "smooth" });
-  }, [idx, visor]);
+  // (Sin efecto que desplace el visor al cambiar idx: go() ya desplaza la
+  // pista visible. Ese efecto, combinado con el onScroll que derivaba idx
+  // de posiciones intermedias, revertía cada desplazamiento del visor.)
 
   // Al cerrar el visor, la galería principal queda en la misma foto.
   useEffect(() => {
@@ -469,8 +503,8 @@ function Gallery({ imgs, alt, estado, prevLabel, nextLabel, photoLabel, openLabe
 
   const flechas = (claseExtra = "") => imgs.length > 1 && (
     <>
-      <button type="button" aria-label={prevLabel} onClick={() => go(idx - 1)} className={`px-galeria-nav px-galeria-prev ${claseExtra}`}><ChevronLeft size={22} aria-hidden="true" /></button>
-      <button type="button" aria-label={nextLabel} onClick={() => go(idx + 1)} className={`px-galeria-nav px-galeria-next ${claseExtra}`}><ChevronRight size={22} aria-hidden="true" /></button>
+      <button type="button" aria-label={prevLabel} onClick={() => go(idxRef.current - 1)} className={`px-galeria-nav px-galeria-prev ${claseExtra}`}><ChevronLeft size={22} aria-hidden="true" /></button>
+      <button type="button" aria-label={nextLabel} onClick={() => go(idxRef.current + 1)} className={`px-galeria-nav px-galeria-next ${claseExtra}`}><ChevronRight size={22} aria-hidden="true" /></button>
     </>
   );
 
@@ -512,10 +546,8 @@ function Gallery({ imgs, alt, estado, prevLabel, nextLabel, photoLabel, openLabe
           <div
             ref={visorTrack}
             className="px-visor-pista"
-            onScroll={() => {
-              const el = visorTrack.current;
-              if (el && el.clientWidth) setIdx(Math.round(el.scrollLeft / el.clientWidth));
-            }}
+            onScroll={() => alDesplazar(visorTrack.current)}
+            onPointerDown={() => { programatico.current = null; }}
           >
             {imgs.map((src, i) => (
               <img key={src + i} src={src} alt={`${alt} — ${photoLabel} ${i + 1}`} loading={Math.abs(i - idx) <= 1 ? "eager" : "lazy"} decoding="async" draggable={false} />

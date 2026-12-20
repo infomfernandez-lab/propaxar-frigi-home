@@ -143,9 +143,9 @@
   background: rgba(247, 245, 240, 0.92); color: var(--px-tinta);
   display: flex; align-items: center; justify-content: center;
 }
-.px-galeria-nav-visor { background: rgba(247, 245, 240, 0.92); }
+.px-galeria-nav-visor { background: rgba(247, 245, 240, 0.92); z-index: 6; }
 .px-visor-contador {
-  position: absolute; bottom: calc(1rem + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  position: absolute; z-index: 6; bottom: calc(1rem + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
   background: rgba(247, 245, 240, 0.92); color: var(--px-tinta); font-size: 0.8rem; font-weight: 600;
   padding: 0.35rem 0.8rem; border-radius: 999px;
 }
