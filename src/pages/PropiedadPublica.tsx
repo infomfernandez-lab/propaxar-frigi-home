@@ -1,12 +1,18 @@
 // src/pages/PropiedadPublica.tsx
 // Ficha pública de propiedad — datos ya preparados por la función web-propiedad.
+// Diseño nuevo Propaxar (papel/tinta/menta/verde, Jost + Inter), móvil primero.
+// Solo esta página cambia: la home y el resto de rutas quedan intactas.
 import React, { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { buildShareMeta } from "@/lib/propertyShare";
 import { Helmet } from "react-helmet-async";
-import { Bed, Bath, Home, MapPin, ChevronLeft, ChevronRight, Ruler, Trees, Play } from "lucide-react";
+import {
+  Bed, Bath, Home, MapPin, ChevronLeft, ChevronRight, Ruler, Trees, Play,
+  Check, MessageCircle, Phone, Mail, Plus, Minus,
+} from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { normalizeVideos, videoItem, type VideoItem } from "@/lib/propertyVideos";
+import "./PropiedadPublica.css";
 
 const API = "https://jkirjhpnddkrkpghpxdz.supabase.co/functions/v1/web-propiedad";
 const ANON =
@@ -14,12 +20,24 @@ const ANON =
 
 type Bi = { es: string | null; en: string | null };
 type Txt = string | Bi | null | undefined;
+interface Contacto {
+  modo?: "directo" | "red_agencias" | string;
+  mensaje?: Txt;
+  nombre?: string | null;
+  email?: string | null;
+  telefono?: string | null;
+  whatsappUrl?: string | null;
+  telUrl?: string | null;
+  emailUrl?: string | null;
+}
 interface Propiedad {
   encontrada: true;
   ref?: string | null;
   titulo: string;
+  tituloEn?: string | null;
   precio?: number | null;
   habitaciones?: number | null;
+  modalidad?: string | null;
   modalidadLabel?: Txt;
   precioFormateado?: Txt;
   precioPeriodo?: Txt;
@@ -33,16 +51,42 @@ interface Propiedad {
   imagenPortada?: string | null;
   galeria?: string[] | null;
   videos?: unknown;
+  mapa?: { latitud: number; longitud: number } | null;
   descripcion?: Txt;
   caracteristicas?: Txt[] | null;
   analisis?: { clave?: string; es?: Txt; en?: Txt; texto?: Txt }[] | null;
   puntosFuertes?: string | null;
   aspectosAConsiderar?: string | null;
+  contacto?: Contacto | null;
 }
 
 const L = {
-  es: { notFound: "Propiedad no encontrada", notFoundSub: "Puede que ya no esté disponible.", loading: "Cargando…", desc: "Descripción", feat: "Características", analysis: "Análisis", strong: "Puntos fuertes", consider: "Aspectos a considerar", built: "construidos", plot: "parcela", video: "Vídeo", playVideo: "Reproducir vídeo" },
-  en: { notFound: "Property not found", notFoundSub: "It may no longer be available.", loading: "Loading…", desc: "Description", feat: "Features", analysis: "Analysis", strong: "Strengths", consider: "Things to consider", built: "built", plot: "plot", video: "Video", playVideo: "Play video" },
+  es: {
+    notFound: "Propiedad no encontrada", notFoundSub: "Puede que ya no esté disponible.", loading: "Cargando…",
+    desc: "Descripción", feat: "Características", analysis: "Análisis", strong: "Puntos fuertes", consider: "Aspectos a considerar",
+    built: "construidos", plot: "parcela", video: "Vídeo", playVideo: "Reproducir vídeo",
+    map: "Ubicación", mapNote: "Ubicación aproximada de la propiedad.", mapTitle: "Mapa de la propiedad",
+    contact: "¿Te interesa esta casa?", contactDirect: "Escríbeme y te cuento todo lo que necesitas saber. Sin compromiso.",
+    contactNetwork: "Esta casa se comercializa a través de la red de agencias Propaxar. Pide información y te atenderemos enseguida.",
+    whatsapp: "Pedir información por WhatsApp", call: "Llamar", email: "Escribir un email",
+    waText: (ref: string) => `Hola, me interesa la propiedad ${ref} de Propaxar. ¿Podéis darme más información?`,
+    mailSubject: (ref: string) => `Información sobre la propiedad ${ref}`,
+    ref: "Ref.", prev: "Foto anterior", next: "Foto siguiente", photo: "Foto",
+    backHome: "Ver más casas en Propaxar",
+  },
+  en: {
+    notFound: "Property not found", notFoundSub: "It may no longer be available.", loading: "Loading…",
+    desc: "Description", feat: "Features", analysis: "Analysis", strong: "Strengths", consider: "Things to consider",
+    built: "built", plot: "plot", video: "Video", playVideo: "Play video",
+    map: "Location", mapNote: "Approximate location of the property.", mapTitle: "Property map",
+    contact: "Interested in this home?", contactDirect: "Message me and I'll tell you everything you need to know. No obligation.",
+    contactNetwork: "This home is marketed through the Propaxar agency network. Ask for information and we'll get back to you right away.",
+    whatsapp: "Ask for information on WhatsApp", call: "Call", email: "Send an email",
+    waText: (ref: string) => `Hello, I'm interested in Propaxar property ${ref}. Could you send me more information?`,
+    mailSubject: (ref: string) => `Information about property ${ref}`,
+    ref: "Ref.", prev: "Previous photo", next: "Next photo", photo: "Photo",
+    backHome: "See more homes at Propaxar",
+  },
 };
 
 const pick = (b: unknown, lang: "es" | "en"): string => {
@@ -65,9 +109,11 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { err: boo
   render() {
     if (!this.state.err) return this.props.children;
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-6 text-center">
-        <h1 className="text-2xl font-semibold">Propaxar</h1>
-        <p className="text-muted-foreground">No se ha podido mostrar esta ficha completa. / This listing could not be fully displayed.</p>
+      <div className="px-ficha">
+        <div className="px-centro">
+          <h1>Propaxar</h1>
+          <p>No se ha podido mostrar esta ficha completa. / This listing could not be fully displayed.</p>
+        </div>
       </div>
     );
   }
@@ -114,11 +160,16 @@ function PropiedadInner() {
     w.prerenderReady = state !== "loading";
   }, [state]);
 
+  const titulo = prop ? (lang === "en" && prop.tituloEn ? prop.tituloEn : pick(prop.titulo, lang)) : "";
+
   const meta = (
     <Helmet>
-      <title>{prop ? `${pick(prop.titulo, lang)} | Propaxar` : "Propaxar"}</title>
+      <title>{prop ? `${titulo} | Propaxar` : "Propaxar"}</title>
       <meta name="robots" content="noindex, nofollow" />
       <link rel="canonical" href={shareUrl} />
+      <link rel="preconnect" href="https://fonts.googleapis.com" />
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Jost:wght@500;600&display=swap" rel="stylesheet" />
       {share && <meta property="og:url" content={share.url} />}
       {share && <meta property="og:type" content="website" />}
       {share && <meta property="og:title" content={share.title} />}
@@ -137,15 +188,34 @@ function PropiedadInner() {
     </Helmet>
   );
 
+  const cabecera = (
+    <header className="px-top">
+      <div className="px-top-in">
+        <a href="/" className="px-logo" style={{ textDecoration: "none", color: "inherit" }} aria-label="Propaxar">
+          <span className="px-logo-marca" aria-hidden="true">P</span>
+          Propaxar
+        </a>
+        <div className="px-lang" role="group" aria-label="Idioma / Language">
+          {(["es", "en"] as const).map((l) => (
+            <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLanguage(l)}>{l.toUpperCase()}</button>
+          ))}
+        </div>
+      </div>
+    </header>
+  );
+
   if (state === "loading")
-    return <div className="min-h-screen flex items-center justify-center text-muted-foreground">{meta}{t.loading}</div>;
+    return <div className="px-ficha">{meta}{cabecera}<div className="px-centro"><p>{t.loading}</p></div></div>;
 
   if (state === "notfound" || !prop)
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-6 text-center">
-        {meta}
-        <h1 className="text-2xl font-semibold text-foreground">{t.notFound}</h1>
-        <p className="text-muted-foreground">{t.notFoundSub}</p>
+      <div className="px-ficha">
+        {meta}{cabecera}
+        <div className="px-centro">
+          <h1>{t.notFound}</h1>
+          <p>{t.notFoundSub}</p>
+          <p><a href="/" style={{ color: "#2e6b57", fontWeight: 600 }}>{t.backHome}</a></p>
+        </div>
       </div>
     );
 
@@ -159,6 +229,16 @@ function PropiedadInner() {
   const fuertes = lines(prop.puntosFuertes);
   const considerar = lines(prop.aspectosAConsiderar);
   const videos = normalizeVideos(prop.videos).map(videoItem);
+  const refPublica = (prop.ref ?? urlRef).toUpperCase();
+  const contacto = prop.contacto ?? null;
+  const esDirecto = contacto?.modo === "directo";
+  const waHref = esDirecto && contacto?.whatsappUrl
+    ? `${contacto.whatsappUrl}?text=${encodeURIComponent(t.waText(refPublica))}`
+    : null;
+  const mailHref = esDirecto && contacto?.email
+    ? `mailto:${contacto.email}?subject=${encodeURIComponent(t.mailSubject(refPublica))}`
+    : `mailto:info@propaxar.com?subject=${encodeURIComponent(t.mailSubject(refPublica))}`;
+  const mapa = prop.mapa && Number.isFinite(prop.mapa.latitud) && Number.isFinite(prop.mapa.longitud) ? prop.mapa : null;
 
   const stats = [
     pick(prop.habitacionesLabel, lang) && { icon: Bed, text: pick(prop.habitacionesLabel, lang) },
@@ -168,67 +248,130 @@ function PropiedadInner() {
     pick(prop.tipoLabel, lang) && { icon: Home, text: pick(prop.tipoLabel, lang) },
   ].filter(Boolean) as { icon: typeof Bed; text: string }[];
 
-  return (
-    <div className="min-h-screen bg-background text-foreground pb-24 md:pb-0">
-      {meta}
-      <header className="sticky top-0 z-30 bg-background/90 backdrop-blur border-b border-border">
-        <div className="max-w-5xl mx-auto flex items-center justify-between px-4 h-14">
-          <span aria-hidden="true" className="w-9 h-9 rounded-full border border-foreground flex items-center justify-center font-semibold select-none pointer-events-none">P</span>
-          <div className="flex gap-1 text-sm">
-            {(["es", "en"] as const).map((l) => (
-              <button key={l} onClick={() => setLanguage(l)} className={`px-2 py-1 rounded ${lang === l ? "bg-foreground text-background" : "text-muted-foreground"}`}>{l.toUpperCase()}</button>
-            ))}
+  const bloqueContacto = (
+    <aside className="px-contacto" aria-label={t.contact}>
+      <p className="px-contacto-precio">{precio}{periodo && <span className="px-precio-periodo"> {periodo}</span>}</p>
+      <h2>{t.contact}</h2>
+      {esDirecto ? (
+        <>
+          <p>{t.contactDirect}</p>
+          {contacto?.nombre && <p className="px-contacto-nombre">{contacto.nombre}</p>}
+          <div className="px-botones">
+            {waHref && <a className="px-boton px-boton-wa" href={waHref} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} aria-hidden="true" />{t.whatsapp}</a>}
+            {contacto?.telUrl && <a className="px-boton px-boton-tel" href={contacto.telUrl}><Phone size={18} aria-hidden="true" />{t.call}{contacto.telefono ? ` · ${contacto.telefono}` : ""}</a>}
+            <a className="px-boton px-boton-mail" href={mailHref}><Mail size={18} aria-hidden="true" />{t.email}</a>
           </div>
-        </div>
-      </header>
+        </>
+      ) : (
+        <>
+          <p>{pick(contacto?.mensaje, lang) || t.contactNetwork}</p>
+          <div className="px-botones">
+            <a className="px-boton px-boton-wa" href={mailHref}><Mail size={18} aria-hidden="true" />{t.email}</a>
+          </div>
+        </>
+      )}
+      <p className="px-contacto-ref">{t.ref} {refPublica}{prop.ubicacion ? ` · ${pick(prop.ubicacion, lang)}` : ""}</p>
+    </aside>
+  );
 
-      {imgs.length > 0 && <Gallery imgs={imgs} alt={pick(prop.titulo, lang)} />}
+  return (
+    <div className="px-ficha">
+      {meta}
+      {cabecera}
 
-      {videos.length > 0 && <VideoSection items={videos} poster={prop.imagenPortada ?? imgs[0] ?? null} label={t.video} playLabel={t.playVideo} />}
+      {imgs.length > 0 && (
+        <Gallery imgs={imgs} alt={titulo} estado={pick(prop.estadoLabel, lang)} prevLabel={t.prev} nextLabel={t.next} photoLabel={t.photo} />
+      )}
 
-      <main className="max-w-5xl mx-auto px-4 py-6 md:py-10">
-        <div className="space-y-8 min-w-0">
+      <main className="px-cuerpo">
+        <div>
           <section>
-            <div className="flex flex-wrap gap-2 mb-3 text-xs uppercase tracking-wider">
-              {pick(prop.modalidadLabel, lang) && <span className="px-2 py-1 bg-foreground text-background rounded">{pick(prop.modalidadLabel, lang)}</span>}
-              {pick(prop.estadoLabel, lang) && <span className="px-2 py-1 border border-border rounded text-muted-foreground">{pick(prop.estadoLabel, lang)}</span>}
+            <div className="px-etiquetas">
+              {pick(prop.modalidadLabel, lang) && <span className="px-etiqueta px-etiqueta-modo">{pick(prop.modalidadLabel, lang)}</span>}
+              {pick(prop.estadoLabel, lang) && <span className="px-etiqueta px-etiqueta-estado">{pick(prop.estadoLabel, lang)}</span>}
+              <span className="px-etiqueta px-etiqueta-ref">{t.ref} {refPublica}</span>
             </div>
-            <h1 className="text-2xl md:text-4xl font-semibold leading-tight">{pick(prop.titulo, lang)}</h1>
-            {prop.ubicacion && <p className="mt-2 flex items-center gap-1 text-muted-foreground"><MapPin className="w-4 h-4" />{pick(prop.ubicacion, lang)}</p>}
-            <p className="mt-4 text-2xl font-semibold">{precio}{periodo && <span className="text-base font-normal text-muted-foreground"> {periodo}</span>}</p>
+            <h1 className="px-titulo">{titulo}</h1>
+            {prop.ubicacion && <p className="px-ubicacion"><MapPin size={16} aria-hidden="true" />{pick(prop.ubicacion, lang)}</p>}
+            <p className="px-precio">{precio}{periodo && <span className="px-precio-periodo"> {periodo}</span>}</p>
             {stats.length > 0 && (
-              <ul className="mt-5 grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <ul className="px-stats">
                 {stats.map(({ icon: I, text }) => (
-                  <li key={text} className="flex items-center gap-2 text-sm border border-border rounded-lg px-3 py-2"><I className="w-4 h-4 shrink-0" />{text}</li>
+                  <li key={text}><I size={18} aria-hidden="true" />{text}</li>
                 ))}
               </ul>
             )}
           </section>
 
-          {descripcion && <Block title={t.desc}><p className="whitespace-pre-line leading-relaxed text-muted-foreground">{descripcion}</p></Block>}
+          {descripcion && <Block title={t.desc}><p className="px-texto">{descripcion}</p></Block>}
 
           {feats.length > 0 && (
             <Block title={t.feat}>
-              <ul className="grid sm:grid-cols-2 gap-2">{feats.map((f, i) => <li key={i} className="text-sm before:content-['—'] before:mr-2 before:text-muted-foreground">{f}</li>)}</ul>
+              <ul className="px-caracteristicas">
+                {feats.map((f, i) => <li key={i}><Check size={16} aria-hidden="true" />{f}</li>)}
+              </ul>
+            </Block>
+          )}
+
+          {videos.length > 0 && (
+            <Block title={t.video}>
+              <VideoSection items={videos} poster={prop.imagenPortada ?? imgs[0] ?? null} label={t.video} playLabel={t.playVideo} />
+            </Block>
+          )}
+
+          {fuertes.length > 0 && (
+            <Block title={t.strong}>
+              <ul className="px-lista">{fuertes.map((x, i) => <li key={i}><Plus size={15} className="px-marca-mas" aria-hidden="true" />{x}</li>)}</ul>
+            </Block>
+          )}
+          {considerar.length > 0 && (
+            <Block title={t.consider}>
+              <ul className="px-lista">{considerar.map((x, i) => <li key={i}><Minus size={15} className="px-marca-menos" aria-hidden="true" />{x}</li>)}</ul>
             </Block>
           )}
 
           {analisis.length > 0 && (
             <Block title={t.analysis}>
-              <dl className="space-y-4">{analisis.map((a, i) => (
-                <div key={i}><dt className="text-xs uppercase tracking-wider text-muted-foreground mb-1">{a.clave}</dt><dd className="whitespace-pre-line text-sm leading-relaxed">{a.texto}</dd></div>
+              <dl className="px-analisis">{analisis.map((a, i) => (
+                <div key={i}><dt>{a.clave}</dt><dd>{a.texto}</dd></div>
               ))}</dl>
             </Block>
           )}
 
-          {fuertes.length > 0 && <Block title={t.strong}><ul className="space-y-2">{fuertes.map((x, i) => <li key={i} className="text-sm">+ {x}</li>)}</ul></Block>}
-          {considerar.length > 0 && <Block title={t.consider}><ul className="space-y-2">{considerar.map((x, i) => <li key={i} className="text-sm">· {x}</li>)}</ul></Block>}
+          {mapa && (
+            <Block title={t.map}>
+              <div className="px-mapa">
+                <iframe
+                  title={t.mapTitle}
+                  src={`https://maps.google.com/maps?q=${mapa.latitud},${mapa.longitud}&z=14&output=embed`}
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+              </div>
+              <p className="px-mapa-nota">{t.mapNote}</p>
+            </Block>
+          )}
         </div>
+
+        <div>{bloqueContacto}</div>
       </main>
 
-      {/* Barra fija móvil: solo precio */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-background border-t border-border px-4 pt-3 flex items-center justify-between gap-3" style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))" }}>
-        <p className="font-semibold leading-tight min-w-0 truncate">{precio}{periodo && <span className="text-sm font-normal text-muted-foreground"> {periodo}</span>}</p>
+      <footer className="px-pie">
+        <p>Propaxar · Frigiliana · Torrox · Nerja</p>
+        <p><a href="/">{t.backHome}</a></p>
+      </footer>
+
+      {/* Barra fija móvil: precio + contacto siempre visible */}
+      <div className="px-barra-movil">
+        <p className="px-barra-precio">{precio}{periodo && <span> {periodo}</span>}</p>
+        {waHref ? (
+          <a className="px-boton px-boton-wa" href={waHref} target="_blank" rel="noopener noreferrer"><MessageCircle size={17} aria-hidden="true" />WhatsApp</a>
+        ) : (
+          <a className="px-boton px-boton-wa" href={mailHref}><Mail size={17} aria-hidden="true" />{t.email}</a>
+        )}
+        {esDirecto && contacto?.telUrl && (
+          <a className="px-boton px-boton-tel" href={contacto.telUrl} aria-label={t.call}><Phone size={17} aria-hidden="true" /></a>
+        )}
       </div>
     </div>
   );
@@ -236,14 +379,16 @@ function PropiedadInner() {
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="border-t border-border pt-6">
-      <h2 className="text-lg font-semibold mb-3">{title}</h2>
+    <section className="px-bloque">
+      <h2>{title}</h2>
       {children}
     </section>
   );
 }
 
-function Gallery({ imgs, alt }: { imgs: string[]; alt: string }) {
+function Gallery({ imgs, alt, estado, prevLabel, nextLabel, photoLabel }: {
+  imgs: string[]; alt: string; estado: string; prevLabel: string; nextLabel: string; photoLabel: string;
+}) {
   const [idx, setIdx] = useState(0);
   const track = useRef<HTMLDivElement>(null);
   const go = (i: number) => {
@@ -255,18 +400,28 @@ function Gallery({ imgs, alt }: { imgs: string[]; alt: string }) {
     if (el) setIdx(Math.round(el.scrollLeft / el.clientWidth));
   };
   return (
-    <div className="relative max-w-5xl mx-auto md:px-4 md:pt-6">
-      <div ref={track} onScroll={onScroll} className="flex overflow-x-auto snap-x snap-mandatory md:rounded-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="px-galeria">
+      <div ref={track} onScroll={onScroll} className="px-galeria-pista">
         {imgs.map((src, i) => (
-          <img key={src + i} src={src} alt={`${alt} ${i + 1}`} loading={i === 0 ? "eager" : "lazy"} className="w-full shrink-0 snap-center aspect-[4/3] md:aspect-[16/9] object-cover" />
+          <img key={src + i} src={src} alt={`${alt} — ${photoLabel} ${i + 1}`} loading={i === 0 ? "eager" : "lazy"} decoding="async" />
         ))}
       </div>
+      {estado && <span className="px-galeria-estado">{estado}</span>}
       {imgs.length > 1 && (
         <>
-          <button aria-label="Anterior" onClick={() => go(idx - 1)} className="hidden md:flex absolute left-6 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-background/80 items-center justify-center"><ChevronLeft className="w-5 h-5" /></button>
-          <button aria-label="Siguiente" onClick={() => go(idx + 1)} className="hidden md:flex absolute right-6 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-background/80 items-center justify-center"><ChevronRight className="w-5 h-5" /></button>
-          <span className="absolute bottom-3 right-3 md:right-7 text-xs px-2 py-1 rounded-full bg-foreground/70 text-background">{idx + 1} / {imgs.length}</span>
+          <button type="button" aria-label={prevLabel} onClick={() => go(idx - 1)} className="px-galeria-nav px-galeria-prev"><ChevronLeft size={20} aria-hidden="true" /></button>
+          <button type="button" aria-label={nextLabel} onClick={() => go(idx + 1)} className="px-galeria-nav px-galeria-next"><ChevronRight size={20} aria-hidden="true" /></button>
+          <span className="px-galeria-contador">{idx + 1} / {imgs.length}</span>
         </>
+      )}
+      {imgs.length > 1 && (
+        <div className="px-miniaturas">
+          {imgs.map((src, i) => (
+            <button key={src + i} type="button" aria-label={`${photoLabel} ${i + 1}`} aria-pressed={i === idx} onClick={() => go(i)}>
+              <img src={src} alt="" loading="lazy" decoding="async" />
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -287,11 +442,8 @@ function VideoSection({ items, poster, label, playLabel }: { items: VideoItem[];
   const choose = (i: number) => { setActive(i); setPlaying(false); };
 
   return (
-    <section aria-label={label} className="w-full border-t border-border">
-      <div className="max-w-5xl mx-auto px-4 pt-6 md:pt-8">
-        <h2 className="text-lg font-semibold">{label}</h2>
-      </div>
-      <div className="relative w-full aspect-video bg-black mt-3">
+    <div>
+      <div className="px-video-marco">
         {item.kind === "file" ? (
           <video
             key={item.url}
@@ -301,7 +453,6 @@ function VideoSection({ items, poster, label, playLabel }: { items: VideoItem[];
             playsInline
             controls={playing}
             preload="none"
-            className="absolute inset-0 w-full h-full object-contain"
             onPlay={() => setPlaying(true)}
           />
         ) : playing ? (
@@ -309,50 +460,34 @@ function VideoSection({ items, poster, label, playLabel }: { items: VideoItem[];
             key={item.embed}
             src={item.embed}
             title={label}
-            className="absolute inset-0 w-full h-full"
             allow="autoplay; fullscreen; picture-in-picture"
             allowFullScreen
           />
         ) : (
           <div
-            className="absolute inset-0 bg-cover bg-center"
-            style={poster ? { backgroundImage: `url(${poster})` } : undefined}
+            style={poster ? { position: "absolute", inset: 0, backgroundImage: `url(${poster})`, backgroundSize: "cover", backgroundPosition: "center" } : { position: "absolute", inset: 0 }}
             aria-hidden="true"
           />
         )}
         {!playing && (
-          <button
-            type="button"
-            onClick={start}
-            aria-label={playLabel}
-            className="absolute inset-0 flex items-center justify-center bg-black/30 transition-colors hover:bg-black/40"
-          >
-            <span className="w-16 h-16 md:w-20 md:h-20 rounded-full bg-background/90 flex items-center justify-center shadow-lg">
-              <Play className="w-7 h-7 md:w-8 md:h-8 translate-x-0.5" fill="currentColor" />
-            </span>
+          <button type="button" onClick={start} aria-label={playLabel} className="px-video-play">
+            <span><Play size={26} fill="currentColor" aria-hidden="true" /></span>
           </button>
         )}
       </div>
       {items.length > 1 && (
-        <div className="max-w-5xl mx-auto px-4 py-3 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="px-miniaturas" style={{ display: "flex", padding: "0.6rem 0 0" }}>
           {items.map((it, i) => (
-            <button
-              key={it.url + i}
-              type="button"
-              onClick={() => choose(i)}
-              aria-label={`${label} ${i + 1}`}
-              aria-pressed={i === active}
-              className={`relative shrink-0 w-28 md:w-36 aspect-video overflow-hidden rounded-md border-2 ${i === active ? "border-foreground" : "border-transparent opacity-70 hover:opacity-100"}`}
-            >
+            <button key={it.url + i} type="button" onClick={() => choose(i)} aria-label={`${label} ${i + 1}`} aria-pressed={i === active} style={{ aspectRatio: "16/9" }}>
               {it.kind === "file" ? (
-                <video src={`${it.url}${it.url.includes("#") ? "" : "#t=0.1"}`} preload="metadata" muted playsInline className="w-full h-full object-cover" />
+                <video src={`${it.url}${it.url.includes("#") ? "" : "#t=0.1"}`} preload="metadata" muted playsInline style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
               ) : (
-                <span className="w-full h-full bg-muted flex items-center justify-center"><Play className="w-5 h-5" /></span>
+                <span style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "#eeebe3" }}><Play size={18} aria-hidden="true" /></span>
               )}
             </button>
           ))}
         </div>
       )}
-    </section>
+    </div>
   );
 }
