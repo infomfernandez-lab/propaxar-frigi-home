@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { EMAIL_PROPA, TEXTOS_LEAD, enviarLead, presupuestoMaxDeTexto, whatsappAlternativo } from "@/lib/web-lead";
 import { Helmet } from "react-helmet-async";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
@@ -30,7 +31,44 @@ const WOW_CARDS = [
 
 export default function AlquilarPage() {
   const [sent, setSent] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [fallo, setFallo] = useState(false);
+  const [consentimiento, setConsentimiento] = useState(false);
+  const [avisoConsentimiento, setAvisoConsentimiento] = useState(false);
+  const [empresa, setEmpresa] = useState(""); // trampa anti-spam (invisible)
   const [form, setForm] = useState({ nombre: "", email: "", tipo: "", presupuesto: "", cuando: "", habitaciones: "", nota: "" });
+
+  const enviar = async () => {
+    if (!form.nombre.trim() || !form.email.trim()) return;
+    if (!consentimiento) { setAvisoConsentimiento(true); return; }
+    setEnviando(true);
+    setFallo(false);
+    try {
+      await enviarLead({
+        formulario: "alquilar",
+        nombre: form.nombre.trim(),
+        email: form.email.trim(),
+        mensaje: form.nota.trim() || null,
+        criterios: {
+          tipo: form.tipo || null,
+          habitaciones: form.habitaciones || null,
+          presupuesto_texto: form.presupuesto || null,
+          presupuesto_max: form.presupuesto ? presupuestoMaxDeTexto(form.presupuesto) : null,
+          cuando: form.cuando || null,
+          nota: form.nota.trim() || null,
+          idioma: "es",
+        },
+        consentimiento_rgpd: true,
+        idioma: "es",
+        honeypot: empresa,
+      });
+      setSent(true); // «recibido» solo tras el ok real del CRM
+    } catch {
+      setFallo(true);
+    } finally {
+      setEnviando(false);
+    }
+  };
   const [activeMonth, setActiveMonth] = useState<number | null>(null);
 
   return (
@@ -506,9 +544,26 @@ export default function AlquilarPage() {
                 <label>¿Algo más que deba saber?</label>
                 <textarea rows={3} placeholder="Mascotas, teletrabajo, zona preferida, requisitos especiales..." value={form.nota} onChange={e => setForm({ ...form, nota: e.target.value })} />
               </div>
-              <button className="alq-submit-btn" onClick={() => { if (form.nombre && form.email) setSent(true); }}>
-                Enviar búsqueda →
+              <input type="text" name="empresa" value={empresa} onChange={e => setEmpresa(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }} />
+              <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12, color: "hsl(var(--foreground-muted))", cursor: "pointer", margin: "10px 0" }}>
+                <input type="checkbox" style={{ marginTop: 2 }} checked={consentimiento} onChange={e => { setConsentimiento(e.target.checked); setAvisoConsentimiento(false); }} />
+                <span>{TEXTOS_LEAD.es.consentimiento}</span>
+              </label>
+              {avisoConsentimiento && <p style={{ fontSize: 12, color: "#b91c1c", margin: "4px 0" }}>{TEXTOS_LEAD.es.faltaConsentimiento}</p>}
+              <button className="alq-submit-btn" disabled={enviando} onClick={enviar}>
+                {enviando ? TEXTOS_LEAD.es.enviando : "Enviar búsqueda →"}
               </button>
+              {fallo && (
+                <div style={{ border: "1px solid #fca5a5", background: "#fef2f2", color: "#7f1d1d", borderRadius: 8, padding: 14, fontSize: 13, marginTop: 12 }}>
+                  <p style={{ fontWeight: 600, marginBottom: 4 }}>{TEXTOS_LEAD.es.errorTitulo}</p>
+                  <p style={{ marginBottom: 10 }}>{TEXTOS_LEAD.es.errorTexto}</p>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    <a style={{ background: "#25d366", color: "#fff", padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600, textDecoration: "none" }} href={whatsappAlternativo("alquilar", "es")} target="_blank" rel="noopener noreferrer">{TEXTOS_LEAD.es.porWhatsapp}</a>
+                    <a style={{ border: "1px solid #fca5a5", padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600, color: "#7f1d1d", textDecoration: "none" }} href={`mailto:${EMAIL_PROPA}`}>{EMAIL_PROPA}</a>
+                    <button style={{ border: "1px solid #fca5a5", background: "transparent", padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600, color: "#7f1d1d", cursor: "pointer" }} onClick={enviar}>{TEXTOS_LEAD.es.reintentar}</button>
+                  </div>
+                </div>
+              )}
               <div className="alq-form-legal">
                 Datos tratados conforme al RGPD. No compartimos información con terceros. Respuesta garantizada en 24h laborables.
               </div>

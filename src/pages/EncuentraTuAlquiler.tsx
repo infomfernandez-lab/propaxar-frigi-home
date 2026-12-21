@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { EMAIL_PROPA, TEXTOS_LEAD, enviarLead, presupuestoMaxDeTexto, whatsappAlternativo } from "@/lib/web-lead";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { ArrowRight, Check } from "lucide-react";
@@ -133,21 +134,77 @@ const EncuentraTuAlquiler = () => {
   const [formSent, setFormSent] = useState(false);
   const [alertEmail, setAlertEmail] = useState("");
   const [alertSent, setAlertSent] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [fallo, setFallo] = useState(false);
+  const [consentimiento, setConsentimiento] = useState(false);
+  const [avisoConsentimiento, setAvisoConsentimiento] = useState(false);
+  const [empresa, setEmpresa] = useState(""); // trampa anti-spam (invisible)
+  const [alertEnviando, setAlertEnviando] = useState(false);
+  const [alertFallo, setAlertFallo] = useState(false);
+  const [alertConsentimiento, setAlertConsentimiento] = useState(false);
+  const tl = TEXTOS_LEAD[language];
 
-  const handleFormSubmit = () => {
-    if (!formData.nombre.trim() || !formData.email.trim()) return;
+  const marcarLeadMeta = () => {
     if (typeof window !== "undefined" && (window as any).fbq) {
       (window as any).fbq("track", "Lead");
     }
-    setFormSent(true);
   };
 
-  const handleAlertSubmit = () => {
-    if (!alertEmail.trim()) return;
-    if (typeof window !== "undefined" && (window as any).fbq) {
-      (window as any).fbq("track", "Lead");
+  const handleFormSubmit = async () => {
+    if (!formData.nombre.trim() || !formData.email.trim()) return;
+    if (!consentimiento) { setAvisoConsentimiento(true); return; }
+    setEnviando(true);
+    setFallo(false);
+    try {
+      await enviarLead({
+        formulario: "encuentra_alquiler",
+        nombre: formData.nombre.trim(),
+        email: formData.email.trim(),
+        mensaje: formData.notas.trim() || null,
+        criterios: {
+          habitaciones: formData.habitaciones || null,
+          presupuesto_texto: formData.presupuesto || null,
+          presupuesto_max: formData.presupuesto ? presupuestoMaxDeTexto(formData.presupuesto) : null,
+          entrada: formData.entrada || null,
+          mascotas: formData.mascotas || null,
+          nota: formData.notas.trim() || null,
+          idioma: language,
+        },
+        consentimiento_rgpd: true,
+        idioma: language,
+        honeypot: empresa,
+      });
+      marcarLeadMeta(); // el evento Lead solo cuenta leads reales
+      setFormSent(true); // «recibido» solo tras el ok real del CRM
+    } catch {
+      setFallo(true);
+    } finally {
+      setEnviando(false);
     }
-    setAlertSent(true);
+  };
+
+  const handleAlertSubmit = async () => {
+    if (!alertEmail.trim()) return;
+    if (!alertConsentimiento) return;
+    setAlertEnviando(true);
+    setAlertFallo(false);
+    try {
+      await enviarLead({
+        formulario: "encuentra_alquiler",
+        nombre: alertEmail.trim().split("@")[0] || "Alerta web",
+        email: alertEmail.trim(),
+        criterios: { alerta: true, idioma: language },
+        consentimiento_rgpd: true,
+        idioma: language,
+        honeypot: empresa,
+      });
+      marcarLeadMeta();
+      setAlertSent(true);
+    } catch {
+      setAlertFallo(true);
+    } finally {
+      setAlertEnviando(false);
+    }
   };
 
   const handleReporteClick = () => {
@@ -364,14 +421,34 @@ const EncuentraTuAlquiler = () => {
                   <textarea rows={2} className={`${inputClass} resize-none`} placeholder={t.phNotes} value={formData.notas} onChange={(e) => setFormData({ ...formData, notas: e.target.value })} />
                 </div>
 
+                <input type="text" name="empresa" value={empresa} onChange={(e) => setEmpresa(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }} />
+                <label className="flex gap-2 items-start text-xs text-gray-500 cursor-pointer mb-4">
+                  <input type="checkbox" className="mt-0.5" checked={consentimiento} onChange={(e) => { setConsentimiento(e.target.checked); setAvisoConsentimiento(false); }} />
+                  <span>{tl.consentimiento}</span>
+                </label>
+                {avisoConsentimiento && <p className="text-xs mb-3" style={{ color: "#b91c1c" }}>{tl.faltaConsentimiento}</p>}
+
                 <button
                   onClick={handleFormSubmit}
-                  className="w-full text-[14px] font-semibold text-white py-4 rounded-lg transition-colors flex items-center justify-center gap-2"
+                  disabled={enviando}
+                  className="w-full text-[14px] font-semibold text-white py-4 rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                   style={{ backgroundColor: "hsl(222, 28%, 16%)" }}
                 >
-                  {t.submit}
+                  {enviando ? tl.enviando : t.submit}
                   <ArrowRight className="w-4 h-4" />
                 </button>
+
+                {fallo && (
+                  <div className="rounded-lg border p-4 text-sm mt-4" style={{ borderColor: "#fca5a5", background: "#fef2f2", color: "#7f1d1d" }}>
+                    <p className="font-semibold mb-1">{tl.errorTitulo}</p>
+                    <p className="mb-3">{tl.errorTexto}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <a className="px-3 py-1.5 rounded-md text-white text-xs font-semibold" style={{ background: "#25d366" }} href={whatsappAlternativo("encuentra_alquiler", language)} target="_blank" rel="noopener noreferrer">{tl.porWhatsapp}</a>
+                      <a className="px-3 py-1.5 rounded-md border text-xs font-semibold" style={{ borderColor: "#fca5a5" }} href={`mailto:${EMAIL_PROPA}`}>{EMAIL_PROPA}</a>
+                      <button className="px-3 py-1.5 rounded-md border text-xs font-semibold" style={{ borderColor: "#fca5a5" }} onClick={handleFormSubmit}>{tl.reintentar}</button>
+                    </div>
+                  </div>
+                )}
 
                 <p className="text-center text-[13px] mt-4 leading-[1.6]" style={{ color: "#9CA3AF" }}>
                   {t.formNote}
@@ -492,26 +569,39 @@ const EncuentraTuAlquiler = () => {
           {alertSent ? (
             <p className="text-[15px] font-medium text-white">{t.alertSent}</p>
           ) : (
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="email"
-                placeholder={txt[language].phEmail}
-                value={alertEmail}
-                onChange={(e) => setAlertEmail(e.target.value)}
-                className="flex-1 text-[14px] px-4 py-3.5 rounded-lg outline-none transition-colors text-white placeholder:text-white/40"
-                style={{
-                  backgroundColor: "rgba(255,255,255,0.1)",
-                  border: "1px solid rgba(255,255,255,0.2)",
-                }}
-              />
-              <button
-                onClick={handleAlertSubmit}
-                className="text-[14px] font-semibold px-6 py-3.5 rounded-lg flex-shrink-0 transition-colors"
-                style={{ backgroundColor: "#fff", color: "hsl(222, 28%, 16%)" }}
-              >
-                {t.alertCta}
-              </button>
-            </div>
+            <>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="email"
+                  placeholder={txt[language].phEmail}
+                  value={alertEmail}
+                  onChange={(e) => setAlertEmail(e.target.value)}
+                  className="flex-1 text-[14px] px-4 py-3.5 rounded-lg outline-none transition-colors text-white placeholder:text-white/40"
+                  style={{
+                    backgroundColor: "rgba(255,255,255,0.1)",
+                    border: "1px solid rgba(255,255,255,0.2)",
+                  }}
+                />
+                <button
+                  onClick={handleAlertSubmit}
+                  disabled={alertEnviando || !alertConsentimiento}
+                  className="text-[14px] font-semibold px-6 py-3.5 rounded-lg flex-shrink-0 transition-colors disabled:opacity-50"
+                  style={{ backgroundColor: "#fff", color: "hsl(222, 28%, 16%)" }}
+                >
+                  {alertEnviando ? tl.enviando : t.alertCta}
+                </button>
+              </div>
+              <label className="flex gap-2 items-start text-[12px] mt-3 cursor-pointer" style={{ color: "rgba(255,255,255,0.55)" }}>
+                <input type="checkbox" className="mt-0.5" checked={alertConsentimiento} onChange={(e) => setAlertConsentimiento(e.target.checked)} />
+                <span>{tl.consentimiento}</span>
+              </label>
+              {alertFallo && (
+                <p className="text-[13px] mt-3" style={{ color: "#fca5a5" }}>
+                  {tl.errorTexto}{" "}
+                  <a href={whatsappAlternativo("encuentra_alquiler", language)} target="_blank" rel="noopener noreferrer" style={{ color: "#fff", textDecoration: "underline" }}>{tl.porWhatsapp}</a>
+                </p>
+              )}
+            </>
           )}
 
           <p

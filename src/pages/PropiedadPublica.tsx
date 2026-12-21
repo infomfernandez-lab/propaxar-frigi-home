@@ -15,6 +15,8 @@ import { normalizeVideos, videoItem, type VideoItem } from "@/lib/propertyVideos
 import "./PropiedadPublica.css";
 
 const API = "https://jkirjhpnddkrkpghpxdz.supabase.co/functions/v1/web-propiedad";
+
+import { TEXTOS_LEAD, enviarLead } from "@/lib/web-lead";
 const ANON =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpraXJqaHBuZGRrcmtwZ2hweGR6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc3OTkyOTksImV4cCI6MjA5MzM3NTI5OX0.sot9GO_j8ZBXSFuccRz86Lnzfr2wiJ4w6ouV4f5ipjI";
 
@@ -75,6 +77,13 @@ const L = {
     ref: "Ref.", prev: "Foto anterior", next: "Foto siguiente", photo: "Foto",
     openPhoto: "Ampliar foto", close: "Cerrar",
     backHome: "Ver más casas en Propaxar",
+    formTitle: "Pedir información de esta casa",
+    formName: "Tu nombre *", formEmail: "Tu email *", formPhone: "Teléfono / WhatsApp (opcional)",
+    formMsg: "Tu mensaje", formSend: "Enviar solicitud",
+    formMsgPre: (ref: string) => `Hola, me interesa la propiedad ${ref}. ¿Podéis darme más información y decirme si se puede visitar?`,
+    formOkTitle: "Solicitud recibida",
+    formOk: "Gracias. Tu solicitud ha llegado a Propaxar y te responderemos en menos de 24 h laborables.",
+    formOr: "O si lo prefieres, escríbenos directamente:",
   },
   en: {
     notFound: "Property not found", notFoundSub: "It may no longer be available.", loading: "Loading…",
@@ -89,6 +98,13 @@ const L = {
     ref: "Ref.", prev: "Previous photo", next: "Next photo", photo: "Photo",
     openPhoto: "Enlarge photo", close: "Close",
     backHome: "See more homes at Propaxar",
+    formTitle: "Ask about this home",
+    formName: "Your name *", formEmail: "Your email *", formPhone: "Phone / WhatsApp (optional)",
+    formMsg: "Your message", formSend: "Send request",
+    formMsgPre: (ref: string) => `Hi, I'm interested in property ${ref}. Could you send me more information and let me know if I can view it?`,
+    formOkTitle: "Request received",
+    formOk: "Thank you. Your request has reached Propaxar and we'll reply within one business day.",
+    formOr: "Or if you prefer, write to us directly:",
   },
 };
 
@@ -254,27 +270,24 @@ function PropiedadInner() {
   ].filter(Boolean) as { icon: typeof Bed; text: string }[];
 
   const bloqueContacto = (
-    <aside className="px-contacto" aria-label={t.contact}>
+    <aside className="px-contacto" id="pedir-info" aria-label={t.contact}>
       <p className="px-contacto-precio">{precio}{periodo && <span className="px-precio-periodo"> {periodo}</span>}</p>
       <h2>{t.contact}</h2>
       {esDirecto ? (
         <>
           <p>{t.contactDirect}</p>
           {contacto?.nombre && <p className="px-contacto-nombre">{contacto.nombre}</p>}
-          <div className="px-botones">
-            {waHref && <a className="px-boton px-boton-wa" href={waHref} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} aria-hidden="true" />{t.whatsapp}</a>}
-            {contacto?.telUrl && <a className="px-boton px-boton-tel" href={contacto.telUrl}><Phone size={18} aria-hidden="true" />{t.call}{contacto.telefono ? ` · ${contacto.telefono}` : ""}</a>}
-            <a className="px-boton px-boton-mail" href={mailHref}><Mail size={18} aria-hidden="true" />{t.email}</a>
-          </div>
         </>
       ) : (
-        <>
-          <p>{pick(contacto?.mensaje, lang) || t.contactNetwork}</p>
-          <div className="px-botones">
-            <a className="px-boton px-boton-wa" href={mailHref}><Mail size={18} aria-hidden="true" />{t.email}</a>
-          </div>
-        </>
+        <p>{pick(contacto?.mensaje, lang) || t.contactNetwork}</p>
       )}
+      <FormularioCasa refPublica={refPublica} lang={lang} t={t} waHref={waHref} mailHref={mailHref} />
+      <p className="px-form-or">{t.formOr}</p>
+      <div className="px-botones">
+        {waHref && <a className="px-boton px-boton-wa" href={waHref} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} aria-hidden="true" />{t.whatsapp}</a>}
+        {esDirecto && contacto?.telUrl && <a className="px-boton px-boton-tel" href={contacto.telUrl}><Phone size={18} aria-hidden="true" />{t.call}{contacto.telefono ? ` · ${contacto.telefono}` : ""}</a>}
+        <a className="px-boton px-boton-mail" href={mailHref}><Mail size={18} aria-hidden="true" />{t.email}</a>
+      </div>
       <p className="px-contacto-ref">{t.ref} {refPublica}{prop.ubicacion ? ` · ${pick(prop.ubicacion, lang)}` : ""}</p>
     </aside>
   );
@@ -369,6 +382,7 @@ function PropiedadInner() {
       {/* Barra fija móvil: precio + contacto siempre visible */}
       <div className="px-barra-movil">
         <p className="px-barra-precio">{precio}{periodo && <span> {periodo}</span>}</p>
+        <a className="px-boton px-boton-form" href="#pedir-info"><Mail size={17} aria-hidden="true" />{t.formTitle}</a>
         {waHref ? (
           <a className="px-boton px-boton-wa" href={waHref} target="_blank" rel="noopener noreferrer"><MessageCircle size={17} aria-hidden="true" />WhatsApp</a>
         ) : (
@@ -378,6 +392,111 @@ function PropiedadInner() {
           <a className="px-boton px-boton-tel" href={contacto.telUrl} aria-label={t.call}><Phone size={17} aria-hidden="true" /></a>
         )}
       </div>
+    </div>
+  );
+}
+
+type TextosFicha = (typeof L)["es"];
+
+/**
+ * Formulario «Pedir información» de la casa: entra en el CRM de Manuel
+ * como petición de esta casa (tarjeta «Lead nuevo»). Solo enseña
+ * «recibido» cuando el CRM confirma el guardado; si falla, lo dice y
+ * deja WhatsApp/email a mano.
+ */
+function FormularioCasa({ refPublica, lang, t, waHref, mailHref }: {
+  refPublica: string;
+  lang: "es" | "en";
+  t: TextosFicha;
+  waHref: string | null;
+  mailHref: string;
+}) {
+  const tl = TEXTOS_LEAD[lang];
+  const [nombre, setNombre] = useState("");
+  const [email, setEmail] = useState("");
+  const [telefono, setTelefono] = useState("");
+  const [mensaje, setMensaje] = useState(() => t.formMsgPre(refPublica));
+  const [consentimiento, setConsentimiento] = useState(false);
+  const [avisoConsentimiento, setAvisoConsentimiento] = useState(false);
+  const [empresa, setEmpresa] = useState(""); // trampa anti-spam (invisible)
+  const [enviando, setEnviando] = useState(false);
+  const [enviado, setEnviado] = useState(false);
+  const [fallo, setFallo] = useState(false);
+
+  const enviar = async () => {
+    if (!nombre.trim() || !email.trim()) return;
+    if (!consentimiento) { setAvisoConsentimiento(true); return; }
+    setEnviando(true);
+    setFallo(false);
+    try {
+      await enviarLead({
+        formulario: "ficha_casa",
+        nombre: nombre.trim(),
+        email: email.trim(),
+        telefono: telefono.trim() || null,
+        mensaje: mensaje.trim() || null,
+        ref: refPublica.toLowerCase(),
+        criterios: { idioma: lang },
+        consentimiento_rgpd: true,
+        idioma: lang,
+        honeypot: empresa,
+      });
+      setEnviado(true);
+    } catch {
+      setFallo(true);
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  if (enviado) {
+    return (
+      <div className="px-form-ok" role="status">
+        <p className="px-form-ok-titulo">✓ {t.formOkTitle}</p>
+        <p>{t.formOk}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-form">
+      <p className="px-form-titulo">{t.formTitle}</p>
+      <label className="px-form-campo">
+        <span>{t.formName}</span>
+        <input type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="name" />
+      </label>
+      <label className="px-form-campo">
+        <span>{t.formEmail}</span>
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+      </label>
+      <label className="px-form-campo">
+        <span>{t.formPhone}</span>
+        <input type="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} autoComplete="tel" />
+      </label>
+      <label className="px-form-campo">
+        <span>{t.formMsg}</span>
+        <textarea rows={3} value={mensaje} onChange={(e) => setMensaje(e.target.value)} />
+      </label>
+      <input type="text" name="empresa" value={empresa} onChange={(e) => setEmpresa(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" className="px-form-trampa" />
+      <label className="px-form-consent">
+        <input type="checkbox" checked={consentimiento} onChange={(e) => { setConsentimiento(e.target.checked); setAvisoConsentimiento(false); }} />
+        <span>{tl.consentimiento}</span>
+      </label>
+      {avisoConsentimiento && <p className="px-form-aviso">{tl.faltaConsentimiento}</p>}
+      <button type="button" className="px-boton px-boton-form" disabled={enviando} onClick={enviar}>
+        {enviando ? tl.enviando : t.formSend}
+      </button>
+      {fallo && (
+        <div className="px-form-error" role="alert">
+          <p className="px-form-error-titulo">{tl.errorTitulo}</p>
+          <p>{tl.errorTexto}</p>
+          <div className="px-form-error-botones">
+            {waHref && <a className="px-boton px-boton-wa" href={waHref} target="_blank" rel="noopener noreferrer">{tl.porWhatsapp}</a>}
+            <a className="px-boton px-boton-mail" href={mailHref}>{t.email}</a>
+            <button type="button" className="px-boton px-boton-reintento" onClick={enviar}>{tl.reintentar}</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

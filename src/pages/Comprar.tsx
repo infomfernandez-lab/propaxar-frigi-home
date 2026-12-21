@@ -3,6 +3,7 @@ import { Helmet } from "react-helmet-async";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { EMAIL_PROPA, TEXTOS_LEAD, enviarLead, presupuestoMaxDeTexto, whatsappAlternativo } from "@/lib/web-lead";
 
 const txt = {
   es: {
@@ -206,8 +207,46 @@ const txt = {
 export default function ComprarPage() {
   const { language } = useLanguage();
   const t = txt[language];
+  const tl = TEXTOS_LEAD[language];
   const [sent, setSent] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [fallo, setFallo] = useState(false);
+  const [consentimiento, setConsentimiento] = useState(false);
+  const [avisoConsentimiento, setAvisoConsentimiento] = useState(false);
+  const [empresa, setEmpresa] = useState(""); // trampa anti-spam (invisible)
   const [form, setForm] = useState({ nombre: "", email: "", pais: "", tipo: "", presupuesto: "", cuando: "", nota: "" });
+
+  const enviar = async () => {
+    if (!form.nombre.trim() || !form.email.trim()) return;
+    if (!consentimiento) { setAvisoConsentimiento(true); return; }
+    setEnviando(true);
+    setFallo(false);
+    try {
+      await enviarLead({
+        formulario: "comprar",
+        nombre: form.nombre.trim(),
+        email: form.email.trim(),
+        mensaje: form.nota.trim() || null,
+        criterios: {
+          pais: form.pais || null,
+          tipo: form.tipo || null,
+          presupuesto_texto: form.presupuesto || null,
+          presupuesto_max: form.presupuesto ? presupuestoMaxDeTexto(form.presupuesto) : null,
+          cuando: form.cuando || null,
+          nota: form.nota.trim() || null,
+          idioma: language,
+        },
+        consentimiento_rgpd: true,
+        idioma: language,
+        honeypot: empresa,
+      });
+      setSent(true); // «recibido» solo tras el ok real del CRM
+    } catch {
+      setFallo(true);
+    } finally {
+      setEnviando(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -439,13 +478,31 @@ export default function ComprarPage() {
                     <label className="block text-[10px] uppercase tracking-wider text-foreground-muted mb-1">{t.labelNotes}</label>
                     <textarea className="w-full border border-border rounded-lg px-4 py-3 text-sm bg-card text-foreground" rows={3} placeholder={t.phNotes} value={form.nota} onChange={e => setForm({ ...form, nota: e.target.value })} />
                   </div>
+                  <input type="text" name="empresa" value={empresa} onChange={e => setEmpresa(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }} />
+                  <label className="flex gap-2 items-start text-xs text-foreground-muted cursor-pointer">
+                    <input type="checkbox" className="mt-0.5" checked={consentimiento} onChange={e => { setConsentimiento(e.target.checked); setAvisoConsentimiento(false); }} />
+                    <span>{tl.consentimiento}</span>
+                  </label>
+                  {avisoConsentimiento && <p className="text-xs" style={{ color: "#b91c1c" }}>{tl.faltaConsentimiento}</p>}
                   <button
-                    className="w-full py-3 rounded-[7px] text-white font-semibold text-sm"
+                    className="w-full py-3 rounded-[7px] text-white font-semibold text-sm disabled:opacity-60"
                     style={{ background: "hsl(222, 28%, 16%)" }}
-                    onClick={() => { if (form.nombre && form.email) setSent(true); }}
+                    disabled={enviando}
+                    onClick={enviar}
                   >
-                    {t.submit}
+                    {enviando ? tl.enviando : t.submit}
                   </button>
+                  {fallo && (
+                    <div className="rounded-lg border p-4 text-sm" style={{ borderColor: "#fca5a5", background: "#fef2f2", color: "#7f1d1d" }}>
+                      <p className="font-semibold mb-1">{tl.errorTitulo}</p>
+                      <p className="mb-3">{tl.errorTexto}</p>
+                      <div className="flex flex-wrap gap-2">
+                        <a className="px-3 py-1.5 rounded-md text-white text-xs font-semibold" style={{ background: "#25d366" }} href={whatsappAlternativo("comprar", language)} target="_blank" rel="noopener noreferrer">{tl.porWhatsapp}</a>
+                        <a className="px-3 py-1.5 rounded-md border text-xs font-semibold" style={{ borderColor: "#fca5a5" }} href={`mailto:${EMAIL_PROPA}`}>{EMAIL_PROPA}</a>
+                        <button className="px-3 py-1.5 rounded-md border text-xs font-semibold" style={{ borderColor: "#fca5a5" }} onClick={enviar}>{tl.reintentar}</button>
+                      </div>
+                    </div>
+                  )}
                   <p className="text-[10px] text-foreground-muted text-center">{t.formDisclaimer}</p>
                 </div>
               </>

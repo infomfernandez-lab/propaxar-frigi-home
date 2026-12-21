@@ -262,3 +262,31 @@
 }
 @media (min-width: 1024px) { .px-pie { padding-bottom: 2rem; } }
 .px-pie a { color: var(--px-verde); font-weight: 600; text-decoration: none; }
+
+/* Formulario «Pedir información» (cable web → CRM) */
+.px-form { display: grid; gap: 0.6rem; margin: 0.9rem 0 0.4rem; }
+.px-form-titulo { font-weight: 600; color: var(--px-tinta) !important; margin: 0 !important; font-size: 0.95rem !important; }
+.px-form-campo { display: grid; gap: 0.25rem; font-size: 0.78rem; color: var(--px-gris); font-weight: 600; }
+.px-form-campo input, .px-form-campo textarea {
+  width: 100%; box-sizing: border-box; padding: 0.65rem 0.75rem; border-radius: 0.6rem;
+  border: 1px solid var(--px-linea); background: #fff; color: var(--px-tinta);
+  font: inherit; font-size: 0.9rem; font-weight: 400;
+}
+.px-form-campo input:focus, .px-form-campo textarea:focus { outline: 2px solid var(--px-menta); border-color: var(--px-verde); }
+.px-form-trampa { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.px-form-consent { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.76rem; color: var(--px-gris); line-height: 1.45; cursor: pointer; }
+.px-form-consent input { margin-top: 0.15rem; flex: 0 0 auto; }
+.px-form-aviso { color: #b91c1c !important; font-size: 0.78rem !important; margin: 0 !important; }
+.px-boton-form { background: var(--px-verde-oscuro); color: #fff; width: 100%; }
+.px-boton-form:hover { background: var(--px-verde); }
+.px-boton-form:disabled { opacity: 0.6; cursor: wait; }
+.px-boton-reintento { background: transparent; color: #7f1d1d; border-color: #fca5a5; }
+.px-form-or { margin: 0.9rem 0 0.55rem !important; font-size: 0.8rem !important; }
+.px-form-ok { background: #eaf4ee; border: 1px solid var(--px-menta); border-radius: 0.8rem; padding: 0.9rem 1rem; margin: 0.9rem 0 0.4rem; }
+.px-form-ok p { margin: 0.2rem 0 !important; color: var(--px-verde-oscuro) !important; }
+.px-form-ok-titulo { font-weight: 700; font-size: 1rem !important; }
+.px-form-error { background: #fef2f2; border: 1px solid #fca5a5; border-radius: 0.8rem; padding: 0.85rem 1rem; }
+.px-form-error p { color: #7f1d1d !important; margin: 0.2rem 0 0.6rem !important; }
+.px-form-error-titulo { font-weight: 700; }
+.px-form-error-botones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.px-form-error-botones .px-boton { padding: 0.55rem 0.8rem; font-size: 0.82rem; }
