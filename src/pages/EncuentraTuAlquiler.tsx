@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { EMAIL_PROPA, TEXTOS_LEAD, enviarLead, presupuestoMaxDeTexto, whatsappAlternativo } from "@/lib/web-lead";
+import { EMAIL_PROPA, TEXTOS_LEAD, enviarLead, presupuestoMaxDeTexto, telefonoPlausible, whatsappAlternativo } from "@/lib/web-lead";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { ArrowRight, Check } from "lucide-react";
@@ -23,9 +23,12 @@ const txt = {
     labelPets: "¿Tienes mascotas?",
     labelName: "Nombre *",
     labelEmail: "Email *",
+    labelPhone: "Teléfono / WhatsApp (opcional)",
+    phoneHelp: "Para responderte por WhatsApp si lo prefieres.",
     labelNotes: "¿Algo más que deba saber?",
     phName: "Tu nombre",
     phEmail: "tu@email.com",
+    phPhone: "+34 600 123 456",
     phNotes: "Zona preferida, teletrabajo, requisitos especiales...",
     select: "Seleccionar",
     rooms: ["Estudio o 1 hab", "2 hab", "3 hab", "4+ hab"],
@@ -81,9 +84,12 @@ const txt = {
     labelPets: "Do you have pets?",
     labelName: "Name *",
     labelEmail: "Email *",
+    labelPhone: "Phone / WhatsApp (optional)",
+    phoneHelp: "So we can reply on WhatsApp if you prefer.",
     labelNotes: "Anything else I should know?",
     phName: "Your name",
     phEmail: "you@email.com",
+    phPhone: "+44 7700 900123",
     phNotes: "Preferred area, remote work, special requirements...",
     select: "Select",
     rooms: ["Studio or 1 bed", "2 beds", "3 beds", "4+ beds"],
@@ -129,8 +135,9 @@ const EncuentraTuAlquiler = () => {
   const t = txt[language];
 
   const [formData, setFormData] = useState({
-    habitaciones: "", presupuesto: "", entrada: "", mascotas: "", nombre: "", email: "", notas: "",
+    habitaciones: "", presupuesto: "", entrada: "", mascotas: "", nombre: "", email: "", telefono: "", notas: "",
   });
+  const [avisoTelefono, setAvisoTelefono] = useState(false);
   const [formSent, setFormSent] = useState(false);
   const [alertEmail, setAlertEmail] = useState("");
   const [alertSent, setAlertSent] = useState(false);
@@ -152,6 +159,7 @@ const EncuentraTuAlquiler = () => {
 
   const handleFormSubmit = async () => {
     if (!formData.nombre.trim() || !formData.email.trim()) return;
+    if (!telefonoPlausible(formData.telefono)) { setAvisoTelefono(true); return; }
     if (!consentimiento) { setAvisoConsentimiento(true); return; }
     setEnviando(true);
     setFallo(false);
@@ -160,6 +168,7 @@ const EncuentraTuAlquiler = () => {
         formulario: "encuentra_alquiler",
         nombre: formData.nombre.trim(),
         email: formData.email.trim(),
+        telefono: formData.telefono.trim() || null,
         mensaje: formData.notas.trim() || null,
         criterios: {
           habitaciones: formData.habitaciones || null,
@@ -412,6 +421,15 @@ const EncuentraTuAlquiler = () => {
                     </label>
                     <input type="email" className={inputClass} placeholder={t.phEmail} value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} />
                   </div>
+                </div>
+
+                <div className="mb-4">
+                  <label className="block text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-400 mb-1.5">
+                    {t.labelPhone}
+                  </label>
+                  <input type="tel" autoComplete="tel" inputMode="tel" className={inputClass} placeholder={t.phPhone} value={formData.telefono} onChange={(e) => { setFormData({ ...formData, telefono: e.target.value }); setAvisoTelefono(false); }} />
+                  <p className="text-[11px] text-gray-400 mt-1">{t.phoneHelp}</p>
+                  {avisoTelefono && <p className="text-xs mt-1" style={{ color: "#b91c1c" }}>{tl.telefonoInvalido}</p>}
                 </div>
 
                 <div className="mb-6">

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { EMAIL_PROPA, TEXTOS_LEAD, enviarLead, presupuestoMaxDeTexto, whatsappAlternativo } from "@/lib/web-lead";
+import { EMAIL_PROPA, TEXTOS_LEAD, enviarLead, presupuestoMaxDeTexto, telefonoPlausible, whatsappAlternativo } from "@/lib/web-lead";
 import { Helmet } from "react-helmet-async";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
@@ -36,10 +36,12 @@ export default function AlquilarPage() {
   const [consentimiento, setConsentimiento] = useState(false);
   const [avisoConsentimiento, setAvisoConsentimiento] = useState(false);
   const [empresa, setEmpresa] = useState(""); // trampa anti-spam (invisible)
-  const [form, setForm] = useState({ nombre: "", email: "", tipo: "", presupuesto: "", cuando: "", habitaciones: "", nota: "" });
+  const [avisoTelefono, setAvisoTelefono] = useState(false);
+  const [form, setForm] = useState({ nombre: "", email: "", telefono: "", tipo: "", presupuesto: "", cuando: "", habitaciones: "", nota: "" });
 
   const enviar = async () => {
     if (!form.nombre.trim() || !form.email.trim()) return;
+    if (!telefonoPlausible(form.telefono)) { setAvisoTelefono(true); return; }
     if (!consentimiento) { setAvisoConsentimiento(true); return; }
     setEnviando(true);
     setFallo(false);
@@ -48,6 +50,7 @@ export default function AlquilarPage() {
         formulario: "alquilar",
         nombre: form.nombre.trim(),
         email: form.email.trim(),
+        telefono: form.telefono.trim() || null,
         mensaje: form.nota.trim() || null,
         criterios: {
           tipo: form.tipo || null,
@@ -494,6 +497,12 @@ export default function AlquilarPage() {
                   <label>Email *</label>
                   <input type="email" placeholder="tu@email.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} required />
                 </div>
+              </div>
+              <div className="alq-field">
+                <label>Teléfono / WhatsApp (opcional)</label>
+                <input type="tel" autoComplete="tel" inputMode="tel" placeholder="+34 600 123 456" value={form.telefono} onChange={e => { setForm({ ...form, telefono: e.target.value }); setAvisoTelefono(false); }} />
+                <div style={{ fontSize: 11, color: "hsl(var(--foreground-muted))", marginTop: 4 }}>Para responderte por WhatsApp si lo prefieres.</div>
+                {avisoTelefono && <p style={{ fontSize: 12, color: "#b91c1c", margin: "4px 0 0" }}>{TEXTOS_LEAD.es.telefonoInvalido}</p>}
               </div>
               <div className="alq-field-row">
                 <div className="alq-field">

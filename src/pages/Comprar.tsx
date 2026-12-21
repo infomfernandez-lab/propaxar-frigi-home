@@ -3,7 +3,7 @@ import { Helmet } from "react-helmet-async";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { EMAIL_PROPA, TEXTOS_LEAD, enviarLead, presupuestoMaxDeTexto, whatsappAlternativo } from "@/lib/web-lead";
+import { EMAIL_PROPA, TEXTOS_LEAD, enviarLead, presupuestoMaxDeTexto, telefonoPlausible, whatsappAlternativo } from "@/lib/web-lead";
 
 const txt = {
   es: {
@@ -85,12 +85,15 @@ const txt = {
     labelName: "Nombre *",
     labelCountry: "País de origen",
     labelEmail: "Email *",
+    labelPhone: "Teléfono / WhatsApp (opcional)",
+    phoneHelp: "Para responderte por WhatsApp si lo prefieres.",
     labelType: "Tipo de propiedad",
     labelBudget: "Presupuesto",
     labelWhen: "¿Cuándo piensas comprar?",
     labelNotes: "¿Qué más debo saber?",
     phName: "Tu nombre completo",
     phEmail: "tu@email.com",
+    phPhone: "+34 600 123 456",
     phNotes: "Dormitorios, uso previsto, zonas preferidas, requisitos especiales...",
     select: "Seleccionar",
     countries: ["Reino Unido", "Países Bajos", "Bélgica", "Dinamarca", "Suecia", "Alemania", "Irlanda", "Estados Unidos", "España", "Otro"],
@@ -183,12 +186,15 @@ const txt = {
     labelName: "Name *",
     labelCountry: "Country of origin",
     labelEmail: "Email *",
+    labelPhone: "Phone / WhatsApp (optional)",
+    phoneHelp: "So we can reply on WhatsApp if you prefer.",
     labelType: "Property type",
     labelBudget: "Budget",
     labelWhen: "When are you planning to buy?",
     labelNotes: "Anything else I should know?",
     phName: "Your full name",
     phEmail: "you@email.com",
+    phPhone: "+44 7700 900123",
     phNotes: "Bedrooms, intended use, preferred areas, special requirements...",
     select: "Select",
     countries: ["United Kingdom", "Netherlands", "Belgium", "Denmark", "Sweden", "Germany", "Ireland", "United States", "Spain", "Other"],
@@ -214,10 +220,12 @@ export default function ComprarPage() {
   const [consentimiento, setConsentimiento] = useState(false);
   const [avisoConsentimiento, setAvisoConsentimiento] = useState(false);
   const [empresa, setEmpresa] = useState(""); // trampa anti-spam (invisible)
-  const [form, setForm] = useState({ nombre: "", email: "", pais: "", tipo: "", presupuesto: "", cuando: "", nota: "" });
+  const [avisoTelefono, setAvisoTelefono] = useState(false);
+  const [form, setForm] = useState({ nombre: "", email: "", telefono: "", pais: "", tipo: "", presupuesto: "", cuando: "", nota: "" });
 
   const enviar = async () => {
     if (!form.nombre.trim() || !form.email.trim()) return;
+    if (!telefonoPlausible(form.telefono)) { setAvisoTelefono(true); return; }
     if (!consentimiento) { setAvisoConsentimiento(true); return; }
     setEnviando(true);
     setFallo(false);
@@ -226,6 +234,7 @@ export default function ComprarPage() {
         formulario: "comprar",
         nombre: form.nombre.trim(),
         email: form.email.trim(),
+        telefono: form.telefono.trim() || null,
         mensaje: form.nota.trim() || null,
         criterios: {
           pais: form.pais || null,
@@ -452,6 +461,12 @@ export default function ComprarPage() {
                   <div>
                     <label className="block text-[10px] uppercase tracking-wider text-foreground-muted mb-1">{t.labelEmail}</label>
                     <input className="w-full border border-border rounded-lg px-4 py-3 text-sm bg-card text-foreground" type="email" placeholder={t.phEmail} value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-wider text-foreground-muted mb-1">{t.labelPhone}</label>
+                    <input className="w-full border border-border rounded-lg px-4 py-3 text-sm bg-card text-foreground" type="tel" autoComplete="tel" inputMode="tel" placeholder={t.phPhone} value={form.telefono} onChange={e => { setForm({ ...form, telefono: e.target.value }); setAvisoTelefono(false); }} />
+                    <p className="text-[11px] text-foreground-muted mt-1">{t.phoneHelp}</p>
+                    {avisoTelefono && <p className="text-xs mt-1" style={{ color: "#b91c1c" }}>{tl.telefonoInvalido}</p>}
                   </div>
                   <div>
                     <label className="block text-[10px] uppercase tracking-wider text-foreground-muted mb-1">{t.labelType}</label>

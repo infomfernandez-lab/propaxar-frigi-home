@@ -104,6 +104,22 @@ export async function enviarLead(envio: EnvioLead): Promise<ResultadoLead> {
   return { ok: true, duplicado: cuerpo.duplicado === true };
 }
 
+/**
+ * Validación suave del teléfono (opcional): vacío vale siempre; si se
+ * rellena, acepta formatos españoles e internacionales razonables
+ * (dígitos, +, espacios, guiones, paréntesis, prefijo 00) con 6–15
+ * dígitos. Solo rechaza lo que no puede ser un teléfono (letras o
+ * demasiado corto/largo): el CRM normaliza los dígitos para
+ * deduplicar y para el botón de WhatsApp.
+ */
+export function telefonoPlausible(valor: string): boolean {
+  const v = valor.trim();
+  if (!v) return true;
+  if (!/^[+()\-.\s\d]+$/.test(v)) return false;
+  const digitos = v.replace(/\D/g, "");
+  return digitos.length >= 6 && digitos.length <= 15;
+}
+
 /** «Hasta 150.000€» / «150.000€ - 250.000€» / «Más de 600.000€» → tope en euros (o null). */
 export function presupuestoMaxDeTexto(texto: string): number | null {
   const t = texto.toLowerCase().replace(/\./g, "");
@@ -134,6 +150,7 @@ export const TEXTOS_LEAD = {
     enviando: "Enviando…",
     consentimiento: "Acepto que Propaxar guarde mis datos para responder a esta solicitud y enviarme casas que encajen con lo que busco.",
     faltaConsentimiento: "Marca la casilla de consentimiento para poder enviar.",
+    telefonoInvalido: "Revisa el teléfono: parece incompleto. Puedes corregirlo o dejarlo vacío.",
     errorTitulo: "No se ha podido enviar",
     errorTexto: "Tu mensaje no ha llegado a Propaxar. Prueba de nuevo en un momento o escríbenos directamente:",
     porWhatsapp: "Escribir por WhatsApp",
@@ -143,6 +160,7 @@ export const TEXTOS_LEAD = {
     enviando: "Sending…",
     consentimiento: "I agree that Propaxar may keep my details to reply to this request and send me homes that match what I'm looking for.",
     faltaConsentimiento: "Please tick the consent box so we can send it.",
+    telefonoInvalido: "Please check the phone number: it looks incomplete. You can fix it or leave it empty.",
     errorTitulo: "It couldn't be sent",
     errorTexto: "Your message didn't reach Propaxar. Please try again in a moment or write to us directly:",
     porWhatsapp: "Message us on WhatsApp",
