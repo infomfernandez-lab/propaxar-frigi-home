@@ -140,6 +140,7 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { err: boo
 
 function PropiedadInner() {
   const { ref } = useParams<{ ref: string }>();
+  const [searchParams] = useSearchParams();
   const { language: lang, setLanguage } = useLanguage();
   const t = L[lang];
   const [prop, setProp] = useState<Propiedad | null>(null);
@@ -150,7 +151,12 @@ function PropiedadInner() {
     let cancel = false;
     setState("loading");
     const cleanRef = (ref ?? "").trim().toLowerCase();
-    const url = `${API}?ref=${encodeURIComponent(cleanRef)}`;
+    // Vista previa del equipo (2026-12-23): si el CRM abre esta
+    // página con ?vista=<clave> (clave corta firmada, solo equipo),
+    // se reenvía a web-propiedad para que enseñe la casa aunque no
+    // esté publicada. Sin ese parámetro, la página es la de siempre.
+    const vista = searchParams.get("vista");
+    const url = `${API}?ref=${encodeURIComponent(cleanRef)}${vista ? `&vista=${encodeURIComponent(vista)}` : ""}`;
     fetch(url, { headers: { apikey: ANON } })
       .then(async (r) => {
         const d = await r.json().catch(() => null);
