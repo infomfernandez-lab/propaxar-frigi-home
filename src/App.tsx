@@ -33,7 +33,7 @@ import ReservaLlamada from "./pages/ReservaLlamada";
 import GestionLlamada from "./pages/GestionLlamada";
 import BajaEmails from "./pages/BajaEmails";
 import BrochurePublico from "./pages/BrochurePublico";
-import PropiedadPublica from "./pages/PropiedadPublica";
+import CasaPublica from "./pages/CasaPublica";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -99,7 +99,10 @@ const App = () => (
                 <Route path="/dev/reporte-source" element={<DevReporteSource />} />
               )}
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-              <Route path="/:ref" element={<PropiedadPublica />} />
+              {/* La página de la casa ES el diseño del brochure
+                  (orden de Manuel, 2026-12-26): /<ref> pinta
+                  CasaPublica, ya no la ficha típica. */}
+              <Route path="/:ref" element={<CasaPublica />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </BrowserRouter>

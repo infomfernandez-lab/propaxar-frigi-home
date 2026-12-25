@@ -1,20 +1,34 @@
 // src/pages/BrochurePublico.tsx
-// Brochure público de una casa — ruta /b/:codigo (código no
-// adivinable del SQL 30). Diseño: el aprobado por Manuel
+// Brochure de una casa con el diseño aprobado por Manuel
 // (Propaxar-Brochure-web.html), copiado tal cual; solo cambian
 // los datos de ejemplo por los reales que devuelve web-brochure.
+// Este MISMO pintado sirve en dos rutas:
+//  · /b/:codigo — el brochure privado con código no adivinable
+//    (SQL 30), el que se envía a un cliente. Su botón «Agendar
+//    llamada» sale siempre y lleva a /llamada (esa página ya
+//    comprueba su interruptor en el servidor).
+//  · /<ref> — la página pública de la casa (CasaPublica), que
+//    desde 2026-12-26 ES este diseño y ya no la ficha típica.
+//    Aquí los botones los manda el servidor (web-llamada,
+//    «estado»): con los interruptores apagados no sale ningún
+//    botón y la página es el brochure limpio; con
+//    «cliente_reserva_llamada» encendido sale «Agendar llamada»
+//    (el botón del diseño, que es el botón 1 de los tres); con
+//    «cliente_botones_web» encendido se añaden debajo los botones
+//    2 y 3 (AccionesCliente), sin duplicar el de la llamada.
 // La casa solo sale si está publicada; con la clave de equipo
 // (?vista=) Manuel lo ve como «Solo vista previa». Sin fotos, la
 // ilustración de Frigiliana del diseño. El plano solo saldría si
 // la ficha tuviera uno (hoy no hay campo: la función devuelve
-// plano:null y la figura no se pinta). Un solo botón de acción:
-// «Agendar llamada». noindex siempre.
+// plano:null y la figura no se pinta). noindex siempre.
 import { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Phone } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { supabase } from "@/lib/supabase";
+import { estadoCliente, type EstadoCliente } from "@/lib/cliente-funciones";
+import AccionesCliente from "@/components/AccionesCliente";
 import fotoFrigiliana from "@/assets/frigiliana-street.jpg";
 import "./BrochurePublico.css";
 
@@ -93,6 +107,7 @@ const T = {
     diaNota: "La dirección exacta te la damos al concertar la visita.",
     agendar: "Agendar mi llamada",
     agendarFija: "Agendar llamada de 15 min",
+    agendarLarga: "Agendar llamada de 15 minutos",
     volver: "Ver más casas en Propaxar",
   },
   en: {
@@ -126,6 +141,7 @@ const T = {
     diaNota: "We'll give you the exact address when we arrange the viewing.",
     agendar: "Book my call",
     agendarFija: "Book a 15-minute call",
+    agendarLarga: "Book a 15-minute call",
     volver: "See more homes at Propaxar",
   },
 } as const;
@@ -145,8 +161,15 @@ function Check() {
   );
 }
 
-export default function BrochurePublico() {
-  const { codigo } = useParams<{ codigo: string }>();
+export type FuenteBrochure =
+  | { tipo: "codigo"; valor: string }
+  | { tipo: "ref"; valor: string };
+
+export function BrochurePagina({ fuente, publica = false }: {
+  fuente: FuenteBrochure;
+  /** true solo en la ruta pública /<ref>: mandan los interruptores. */
+  publica?: boolean;
+}) {
   const [params] = useSearchParams();
   const { language: langCtx, setLanguage } = useLanguage();
   const lang: "es" | "en" = params.get("lang") === "en" ? "en" : params.get("lang") === "es" ? "es" : langCtx;
@@ -159,14 +182,36 @@ export default function BrochurePublico() {
   const [estado, setEstado] = useState<"cargando" | "ok" | "no">("cargando");
   const btsRef = useRef<HTMLDivElement>(null);
   const [fijaOff, setFijaOff] = useState(false);
+  // Interruptores del proceso, SOLO en la página pública /<ref>:
+  // lo que diga el servidor (web-llamada). Mientras no responda,
+  // todo apagado: nunca se enseña un botón sin confirmarlo.
+  const [cli, setCli] = useState<EstadoCliente | null>(null);
+
+  useEffect(() => {
+    if (!publica) return;
+    let cancel = false;
+    estadoCliente().then((e) => { if (!cancel) setCli(e); });
+    return () => { cancel = true; };
+  }, [publica]);
+
+  // Avisa al prerender de la web pública de que ya hay datos
+  // (mismo gesto que hacía la ficha anterior).
+  useEffect(() => {
+    if (!publica) return;
+    const w = window as unknown as { prerenderReady?: boolean };
+    w.prerenderReady = estado !== "cargando";
+  }, [publica, estado]);
 
   useEffect(() => {
     let cancel = false;
     setEstado("cargando");
+    if (publica) window.scrollTo(0, 0);
     supabase.functions
       .invoke("web-brochure", {
         body: {
-          codigo: codigo ?? "",
+          ...(fuente.tipo === "codigo"
+            ? { codigo: fuente.valor }
+            : { ref: fuente.valor.trim().toLowerCase() }),
           vista_clave: params.get("vista") ?? undefined,
           idioma: lang,
         },
@@ -182,7 +227,7 @@ export default function BrochurePublico() {
       .catch(() => { if (!cancel) setEstado("no"); });
     return () => { cancel = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [codigo]);
+  }, [fuente.tipo, fuente.valor]);
 
   useEffect(() => {
     if (estado !== "ok" || !btsRef.current) return;
@@ -194,10 +239,23 @@ export default function BrochurePublico() {
     return () => io.disconnect();
   }, [estado]);
 
+  const ogTitulo = datos ? (lang === "en" && datos.tituloEn ? datos.tituloEn : datos.titulo ?? "") : "";
+  const ogDescripcion = datos
+    ? (lang === "en" && datos.descripcionEn ? datos.descripcionEn : pickTxt(datos.descripcion, lang)).slice(0, 200)
+    : "";
   const meta = (
     <Helmet>
       <title>{datos?.titulo ? `${lang === "en" && datos.tituloEn ? datos.tituloEn : datos.titulo} | Propaxar` : "Propaxar"}</title>
       <meta name="robots" content="noindex, nofollow" />
+      {publica && datos && <link rel="canonical" href={`https://propaxar.es/${(datos.ref ?? "").toLowerCase()}`} />}
+      {publica && datos && <meta property="og:type" content="website" />}
+      {publica && datos && <meta property="og:title" content={ogTitulo} />}
+      {publica && datos && ogDescripcion && <meta property="og:description" content={ogDescripcion} />}
+      {publica && datos?.imagenPortada && <meta property="og:image" content={datos.imagenPortada} />}
+      {publica && datos && <meta name="twitter:card" content="summary_large_image" />}
+      {publica && datos && <meta name="twitter:title" content={ogTitulo} />}
+      {publica && datos && ogDescripcion && <meta name="twitter:description" content={ogDescripcion} />}
+      {publica && datos?.imagenPortada && <meta name="twitter:image" content={datos.imagenPortada} />}
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Jost:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -298,10 +356,19 @@ export default function BrochurePublico() {
     });
 
   const enlaceLlamada = `/llamada?ref=${encodeURIComponent((datos.ref ?? "").toLowerCase())}&lang=${lang}`;
+
+  // Botones en la zona de acción. En el brochure privado
+  // (/b/<código>) el botón del diseño sale siempre, como hasta
+  // hoy. En la página pública (/<ref>) manda el servidor:
+  // «Agendar llamada» solo si la reserva está encendida, y los
+  // botones 2 y 3 solo si «cliente_botones_web» está encendido;
+  // con todo apagado no sale ningún botón (brochure limpio).
+  const mostrarAgendar = !publica || cli?.reserva_llamada === true;
+  const mostrarBotones = publica && cli?.botones_web === true;
   const segundaFoto = fotos.length > 1 ? fotos[1] : null;
 
   return (
-    <div className="pxb">
+    <div className="pxb" style={publica && !mostrarAgendar ? { paddingBottom: 0 } : undefined}>
       {meta}
       {datos.vista_previa && <div className="previa">{t.previa}</div>}
 
@@ -438,9 +505,16 @@ export default function BrochurePublico() {
               </div>
             </div>
           </div>
-          <div className="bts" ref={btsRef}>
-            <a className="btn n" href={enlaceLlamada}>{t.agendar}</a>
-          </div>
+          {(mostrarAgendar || mostrarBotones) && (
+            <div className="bts" ref={btsRef}>
+              {mostrarAgendar && (
+                <a className="btn n" href={enlaceLlamada}>{mostrarBotones ? t.agendarLarga : t.agendar}</a>
+              )}
+              {mostrarBotones && (
+                <AccionesCliente refPublica={datos.ref ?? ""} lang={lang} />
+              )}
+            </div>
+          )}
           <div className="pasos">
             <div><b>{lang === "es" ? "Hablamos." : "We talk."}</b> {lang === "es" ? "15 minutos, a la hora que elijas." : "15 minutes, at the time you choose."}</div>
             <div><b>{lang === "es" ? "Te busco hasta 5 casas." : "I find you up to 5 homes."}</b> {lang === "es" ? "En 24 horas las tienes en tu página privada." : "Within 24 hours they're on your private page."}</div>
@@ -450,9 +524,21 @@ export default function BrochurePublico() {
         </div>
       </section>
 
-      <nav className={`fija${fijaOff ? " off" : ""}`} aria-label={lang === "es" ? "Contacto" : "Contact"}>
-        <a href={enlaceLlamada}><Phone size={20} aria-hidden="true" />{t.agendarFija}</a>
-      </nav>
+      {mostrarAgendar && (
+        <nav className={`fija${fijaOff ? " off" : ""}`} aria-label={lang === "es" ? "Contacto" : "Contact"}>
+          <a href={enlaceLlamada}><Phone size={20} aria-hidden="true" />{t.agendarFija}</a>
+        </nav>
+      )}
     </div>
+  );
+}
+
+export default function BrochurePublico() {
+  const { codigo } = useParams<{ codigo: string }>();
+  return (
+    <BrochurePagina
+      key={codigo}
+      fuente={{ tipo: "codigo", valor: codigo ?? "" }}
+    />
   );
 }

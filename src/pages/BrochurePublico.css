@@ -57,6 +57,18 @@
 .pxb .btn.n{background:var(--ink);color:var(--paper);font:500 24px/1.1 Jost,sans-serif;min-height:76px}
 .pxb .bts{display:grid;gap:12px;margin-top:26px}
 .pxb .bts .dos{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pxb .btn.b{background:transparent;font-size:19px;cursor:pointer;font-family:Inter,system-ui,sans-serif}
+.pxb .bc-form{display:grid;gap:12px;border:2px solid var(--line);border-radius:20px;padding:18px;background:#fff;position:relative}
+.pxb .bc-campo{display:grid;gap:6px;font-size:15px;font-weight:500}
+.pxb .bc-campo input{min-height:52px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;font:400 17px Inter,system-ui,sans-serif;background:var(--paper);color:var(--ink);width:100%}
+.pxb .bc-campo input:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+.pxb .bc-trampa{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.pxb .bc-consent{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--mute)}
+.pxb .bc-consent input{width:20px;height:20px;flex:0 0 auto;margin-top:2px;accent-color:var(--green)}
+.pxb .bc-aviso{font-size:15px;color:#9c2b2b;font-weight:500}
+.pxb .bc-enviar{background:var(--green);border-color:var(--green);color:#fff;cursor:pointer;font-size:19px}
+.pxb .bc-enviar:disabled{opacity:.6}
+.pxb .bc-ok{border:2px solid var(--green);border-radius:20px;padding:18px;font-weight:500;background:#fff}
 .pxb .pasos{display:grid;gap:18px;margin-top:36px}
 .pxb .pasos div{border-top:4px solid var(--mint);padding-top:12px}
 .pxb .pie{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:40px;font-size:15px;color:var(--mute)}
