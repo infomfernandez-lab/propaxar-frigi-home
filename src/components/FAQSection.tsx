@@ -27,7 +27,7 @@ const renderWithLinks = (text: string) => {
     return emailParts.map((ep, ei) => {
       if (ep.match(emailRegex)) {
         return (
-          <a key={`email-${index}-${ei}`} href="mailto:info@propaxar.es" className="text-[#E8B44F] hover:underline font-medium">
+          <a key={`email-${index}-${ei}`} href="mailto:info@propaxar.com" className="text-[#E8B44F] hover:underline font-medium">
             {ep}
           </a>
         );
@@ -65,7 +65,7 @@ const FAQSection = () => {
       faqs: [
         { question: '¿Es Frigiliana buena opción para invertir en alquiler vacacional?', answer: 'Los datos lo respaldan: 72% de ocupación media, ~€29.000 de ingresos anuales estimados, aeropuerto de Málaga con récord de 26,7 millones de pasajeros en 2025. Es uno de los mercados más sólidos de La Axarquía. Tengo los cálculos de ROI por escenario — pídemelos en la consulta gratuita.' },
         { question: 'Tengo una propiedad en Frigiliana. ¿Cómo funciona la gestión?', answer: 'Gestiono tu propiedad en alquiler de larga temporada o vacacional: captación de inquilinos, contratos, cobros, mantenimiento coordinado. Objetivo: ocupación máxima con cero gestiones para ti. Hablamos en una llamada sin compromiso.' },
-        { question: '¿Colaboráis con otras agencias?', answer: 'Sí. Trabajo con agencias de la Costa del Sol y La Axarquía en modelo de colaboración. Si tienes un cliente que busca en Frigiliana, contacta directamente: info@propaxar.es o +34 662 317 561.' },
+        { question: '¿Colaboráis con otras agencias?', answer: 'Sí. Trabajo con agencias de la Costa del Sol y La Axarquía en modelo de colaboración. Si tienes un cliente que busca en Frigiliana, contacta directamente: info@propaxar.com o +34 662 317 561.' },
       ],
     },
   ] : [
@@ -93,7 +93,7 @@ const FAQSection = () => {
       faqs: [
         { question: 'Is Frigiliana a good option for vacation rental investment?', answer: "The data backs it up: 72% average occupancy, ~€29,000 estimated annual income, Málaga airport with a record 26.7 million passengers in 2025. It's one of the strongest markets in La Axarquía. I have ROI calculations by scenario — ask me in the free consultation." },
         { question: 'I own a property in Frigiliana. How does management work?', answer: 'I manage your property for long-term or vacation rental: tenant acquisition, contracts, collections, coordinated maintenance. Goal: maximum occupancy with zero hassle for you. Let\'s talk on a call — no commitment.' },
-        { question: 'Do you collaborate with other agencies?', answer: 'Yes. I work with agencies on the Costa del Sol and La Axarquía on a collaboration model. If you have a client looking in Frigiliana, contact directly: info@propaxar.es or +34 662 317 561.' },
+        { question: 'Do you collaborate with other agencies?', answer: 'Yes. I work with agencies on the Costa del Sol and La Axarquía on a collaboration model. If you have a client looking in Frigiliana, contact directly: info@propaxar.com or +34 662 317 561.' },
       ],
     },
   ];

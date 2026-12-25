@@ -436,7 +436,7 @@ export default function ComprarPage() {
             </ul>
             <div className="space-y-2 text-sm text-foreground-muted">
               <p>📱 <strong className="text-foreground">WhatsApp: +34 662 317 561</strong> (ES / EN)</p>
-              <p>✉️ <strong className="text-foreground">Email: info@propaxar.es</strong></p>
+              <p>✉️ <strong className="text-foreground">Email: info@propaxar.com</strong></p>
               <p>📅 <strong className="text-foreground">{t.videoLabel}</strong> {t.videoDays}</p>
             </div>
           </div>

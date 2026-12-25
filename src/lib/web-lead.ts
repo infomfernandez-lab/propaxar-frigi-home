@@ -142,7 +142,7 @@ export function whatsappAlternativo(formulario: FormularioWeb, idioma: "es" | "e
   return `https://wa.me/346623175561?text=${encodeURIComponent(texto)}`;
 }
 
-export const EMAIL_PROPA = "info@propaxar.es";
+export const EMAIL_PROPA = "info@propaxar.com";
 
 /** Textos comunes de los formularios conectados. */
 export const TEXTOS_LEAD = {

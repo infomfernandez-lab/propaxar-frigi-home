@@ -572,7 +572,7 @@ export default function ReporteHenriEN() {
         .save();
     } catch (err) {
       console.error("PDF download failed:", err);
-      alert("Could not generate PDF. Please try again or contact info@propaxar.es");
+      alert("Could not generate PDF. Please try again or contact info@propaxar.com");
     } finally {
       hidden.forEach((n) => (n.style.display = ""));
     }

@@ -473,7 +473,7 @@ function matchScoreFromCriteria(c: CriteriaResult) {
 }
 
 const WHATSAPP = "34662317561";
-const EMAIL = "info@propaxar.es";
+const EMAIL = "info@propaxar.com";
 
 function rankMeta(rank: number, t: Record<string, string>) {
   if (rank === 0) return { label: t.best_match, color: "hsl(142 71% 45%)" };

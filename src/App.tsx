@@ -29,6 +29,10 @@ import CasaFrigiliana from "./pages/CasaFrigiliana";
 import Propiedades from "./pages/Propiedades";
 import ReportePublico from "./pages/ReportePublico";
 import DevReporteSource from "./pages/DevReporteSource";
+import ReservaLlamada from "./pages/ReservaLlamada";
+import GestionLlamada from "./pages/GestionLlamada";
+import BajaEmails from "./pages/BajaEmails";
+import BrochurePublico from "./pages/BrochurePublico";
 import PropiedadPublica from "./pages/PropiedadPublica";
 import NotFound from "./pages/NotFound";
 
@@ -84,6 +88,13 @@ const App = () => (
               <Route path="/property/casaenfrigiliana" element={<CasaFrigiliana />} />
               <Route path="/propiedades" element={<Propiedades />} />
               <Route path="/r/:slug" element={<ReportePublico />} />
+              {/* Proceso brochure/llamada/portal (2026-12-25): estas rutas
+                  van ANTES de /:ref para que «b», «llamada» y «baja» no
+                  se lean como referencias de casa. */}
+              <Route path="/b/:codigo" element={<BrochurePublico />} />
+              <Route path="/llamada" element={<ReservaLlamada />} />
+              <Route path="/llamada/gestion/:token" element={<GestionLlamada />} />
+              <Route path="/baja/:token" element={<BajaEmails />} />
               {import.meta.env.DEV && (
                 <Route path="/dev/reporte-source" element={<DevReporteSource />} />
               )}

@@ -8,15 +8,16 @@ import { buildShareMeta } from "@/lib/propertyShare";
 import { Helmet } from "react-helmet-async";
 import {
   Bed, Bath, Home, MapPin, ChevronLeft, ChevronRight, Ruler, Trees, Play,
-  Check, MessageCircle, Phone, Mail, Plus, Minus, X,
+  Check, MessageCircle, Phone, Mail, Plus, Minus, X, CalendarClock, FileText,
 } from "lucide-react";
+import { supabase } from "@/lib/supabase";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { normalizeVideos, videoItem, type VideoItem } from "@/lib/propertyVideos";
 import "./PropiedadPublica.css";
 
 const API = "https://jkirjhpnddkrkpghpxdz.supabase.co/functions/v1/web-propiedad";
 
-import { TEXTOS_LEAD, enviarLead } from "@/lib/web-lead";
+import { TEXTOS_LEAD, enviarLead, telefonoPlausible } from "@/lib/web-lead";
 const ANON =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpraXJqaHBuZGRrcmtwZ2hweGR6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc3OTkyOTksImV4cCI6MjA5MzM3NTI5OX0.sot9GO_j8ZBXSFuccRz86Lnzfr2wiJ4w6ouV4f5ipjI";
 
@@ -84,6 +85,16 @@ const L = {
     formOkTitle: "Solicitud recibida",
     formOk: "Gracias. Tu solicitud ha llegado a Propaxar y te responderemos en menos de 24 h laborables.",
     formOr: "O si lo prefieres, escríbenos directamente:",
+    btnLlamada: "Agendar llamada de 15 minutos",
+    btnBrochureEmail: "Recibir el brochure por email",
+    btnBrochureWa: "Recibir el brochure por WhatsApp",
+    bcNombre: "Tu nombre *", bcEmail: "Tu email *", bcTelefono: "Tu teléfono / WhatsApp *",
+    bcEnviar: "Enviar", bcEnviando: "Enviando…",
+    bcOkEmail: "Hecho. Te enviamos el brochure a tu email.",
+    bcOkWa: "Hecho. Te enviamos el brochure por WhatsApp.",
+    bcMsgEmail: (ref: string) => `Quiero recibir el brochure de la casa ${ref} por email.`,
+    bcMsgWa: (ref: string) => `Quiero recibir el brochure de la casa ${ref} por WhatsApp.`,
+    bcError: "No se ha podido enviar. Prueba de nuevo en un momento.",
   },
   en: {
     notFound: "Property not found", notFoundSub: "It may no longer be available.", loading: "Loading…",
@@ -105,6 +116,16 @@ const L = {
     formOkTitle: "Request received",
     formOk: "Thank you. Your request has reached Propaxar and we'll reply within one business day.",
     formOr: "Or if you prefer, write to us directly:",
+    btnLlamada: "Book a 15-minute call",
+    btnBrochureEmail: "Get the brochure by email",
+    btnBrochureWa: "Get the brochure on WhatsApp",
+    bcNombre: "Your name *", bcEmail: "Your email *", bcTelefono: "Your phone / WhatsApp *",
+    bcEnviar: "Send", bcEnviando: "Sending…",
+    bcOkEmail: "Done. We'll email you the brochure.",
+    bcOkWa: "Done. We'll send you the brochure on WhatsApp.",
+    bcMsgEmail: (ref: string) => `I'd like to receive the brochure of property ${ref} by email.`,
+    bcMsgWa: (ref: string) => `I'd like to receive the brochure of property ${ref} on WhatsApp.`,
+    bcError: "It couldn't be sent. Please try again in a moment.",
   },
 };
 
@@ -287,6 +308,7 @@ function PropiedadInner() {
       ) : (
         <p>{pick(contacto?.mensaje, lang) || t.contactNetwork}</p>
       )}
+      <BotonesCliente refPublica={refPublica} lang={lang} t={t} />
       <FormularioCasa refPublica={refPublica} lang={lang} t={t} waHref={waHref} mailHref={mailHref} />
       <p className="px-form-or">{t.formOr}</p>
       <div className="px-botones">
@@ -403,6 +425,131 @@ function PropiedadInner() {
 }
 
 type TextosFicha = (typeof L)["es"];
+
+/**
+ * Los tres botones del proceso brochure/llamada (encargo 2026-12-25),
+ * en este orden: 1) Agendar llamada de 15 minutos, 2) Recibir el
+ * brochure por email, 3) Recibir el brochure por WhatsApp. Solo se
+ * enseñan si el interruptor «cliente_botones_web» está encendido en
+ * el CRM: se pregunta a la función web-llamada (acción «estado») y
+ * si la respuesta no llega o dice que no, no se enseña nada (la
+ * página queda como siempre). Cada petición entra por web-lead como
+ * petición de esta casa, anotando el botón en los criterios, sin
+ * duplicar contacto y con el aviso a Manuel de siempre.
+ */
+function BotonesCliente({ refPublica, lang, t }: {
+  refPublica: string;
+  lang: "es" | "en";
+  t: TextosFicha;
+}) {
+  const tl = TEXTOS_LEAD[lang];
+  const [visible, setVisible] = useState(false);
+  const [abierto, setAbierto] = useState<"email" | "wa" | null>(null);
+  const [nombre, setNombre] = useState("");
+  const [email, setEmail] = useState("");
+  const [telefono, setTelefono] = useState("");
+  const [consentimiento, setConsentimiento] = useState(false);
+  const [avisoConsentimiento, setAvisoConsentimiento] = useState(false);
+  const [empresa, setEmpresa] = useState(""); // trampa anti-spam
+  const [enviando, setEnviando] = useState(false);
+  const [ok, setOk] = useState<"email" | "wa" | null>(null);
+  const [fallo, setFallo] = useState(false);
+
+  useEffect(() => {
+    let cancel = false;
+    supabase.functions
+      .invoke("web-llamada", { body: { accion: "estado" } })
+      .then(({ data }) => {
+        if (!cancel && (data as { botones_web?: boolean } | null)?.botones_web === true) setVisible(true);
+      })
+      .catch(() => { /* apagado o sin respuesta: no se enseña nada */ });
+    return () => { cancel = true; };
+  }, []);
+
+  if (!visible) return null;
+
+  const enviar = async (via: "email" | "wa") => {
+    if (!nombre.trim()) return;
+    if (via === "email" && !email.trim()) return;
+    if (via === "wa" && !telefonoPlausible(telefono.trim())) return;
+    if (!consentimiento) { setAvisoConsentimiento(true); return; }
+    setEnviando(true);
+    setFallo(false);
+    try {
+      await enviarLead({
+        formulario: "ficha_casa",
+        nombre: nombre.trim(),
+        email: via === "email" ? email.trim() : "",
+        telefono: via === "wa" ? telefono.trim() : null,
+        mensaje: via === "email" ? t.bcMsgEmail(refPublica) : t.bcMsgWa(refPublica),
+        ref: refPublica.toLowerCase(),
+        criterios: { boton: via === "email" ? "brochure_email" : "brochure_whatsapp", idioma: lang },
+        consentimiento_rgpd: true,
+        idioma: lang,
+        honeypot: empresa,
+      });
+      setOk(via);
+    } catch {
+      setFallo(true);
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  if (ok) {
+    return (
+      <div className="px-form-ok" role="status">
+        <p>✓ {ok === "email" ? t.bcOkEmail : t.bcOkWa}</p>
+      </div>
+    );
+  }
+
+  const miniForm = (via: "email" | "wa") => (
+    <div className="px-form px-bc-form">
+      <label className="px-form-campo">
+        <span>{t.bcNombre}</span>
+        <input type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="name" />
+      </label>
+      {via === "email" ? (
+        <label className="px-form-campo">
+          <span>{t.bcEmail}</span>
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+        </label>
+      ) : (
+        <label className="px-form-campo">
+          <span>{t.bcTelefono}</span>
+          <input type="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} autoComplete="tel" />
+        </label>
+      )}
+      <input type="text" name="empresa" value={empresa} onChange={(e) => setEmpresa(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" className="px-form-trampa" />
+      <label className="px-form-consent">
+        <input type="checkbox" checked={consentimiento} onChange={(e) => { setConsentimiento(e.target.checked); setAvisoConsentimiento(false); }} />
+        <span>{tl.consentimiento}</span>
+      </label>
+      {avisoConsentimiento && <p className="px-form-aviso">{tl.faltaConsentimiento}</p>}
+      <button type="button" className="px-boton px-boton-form" disabled={enviando} onClick={() => enviar(via)}>
+        {enviando ? t.bcEnviando : t.bcEnviar}
+      </button>
+      {fallo && <p className="px-form-aviso" role="alert">{t.bcError}</p>}
+    </div>
+  );
+
+  return (
+    <div className="px-botones-cliente">
+      <a className="px-boton px-boton-llamada" href={`/llamada?ref=${encodeURIComponent(refPublica.toLowerCase())}&lang=${lang}`}>
+        <CalendarClock size={18} aria-hidden="true" />{t.btnLlamada}
+      </a>
+      <button type="button" className="px-boton px-boton-brochure" aria-expanded={abierto === "email"} onClick={() => setAbierto(abierto === "email" ? null : "email")}>
+        <FileText size={18} aria-hidden="true" />{t.btnBrochureEmail}
+      </button>
+      {abierto === "email" && miniForm("email")}
+      <button type="button" className="px-boton px-boton-brochure" aria-expanded={abierto === "wa"} onClick={() => setAbierto(abierto === "wa" ? null : "wa")}>
+        <MessageCircle size={18} aria-hidden="true" />{t.btnBrochureWa}
+      </button>
+      {abierto === "wa" && miniForm("wa")}
+    </div>
+  );
+}
 
 /**
  * Formulario «Pedir información» de la casa: entra en el CRM de Manuel

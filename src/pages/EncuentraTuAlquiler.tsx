@@ -361,7 +361,7 @@ const EncuentraTuAlquiler = () => {
                   Manuel · Propaxar Frigiliana
                 </p>
                 <p className="text-[13px]" style={{ color: "#9CA3AF" }}>
-                  📱 +34 662 317 561 · ✉️ info@propaxar.es
+                  📱 +34 662 317 561 · ✉️ info@propaxar.com
                 </p>
               </div>
             ) : (
